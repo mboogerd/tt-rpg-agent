@@ -52,3 +52,86 @@ Whatever is established becomes binding. Whenever something new is generated, an
 3. **Hard guardrails.** State managed by software that encodes the legal moves and rejects illegal ones outright.
 
 > Relates to the earlier three tiers of world facts: prose (fleeting), recorded facts (binding, but not calculated) and modelled systems (code with behaviour). Facts can climb tiers as they prove important. It also relates to the referee/narrator split, where the referee acts as the agentic filter, and to the rulings log as case law for consistency.
+>
+> §7 describes the data model that makes this concrete: ossification is a dimension climbing from briefs, to a declared shape, to constraints that can be compiled into code.
+
+## 7. Core model
+
+Everything above is expressed with four primitives. Two are the essence (dimensions and identities); associations connect them, and constraints are what make rules hard.
+
+### 7.1 Primitives
+
+**Dimension.** A named axis along which the world can differ: space, time, wealth, faction membership, alertness of the guards. A dimension is divided into **partitions**, which may nest (room ⊂ building ⊂ city; scene ⊂ session ⊂ season). The non-linear scales of §3 are the depth of this nesting. Every dimension declares a **shape**:
+
+| Shape | Meaning | Examples |
+|---|---|---|
+| set | unordered categories | culture, condition tags |
+| ordered | partitions have an order | clocks, ranks, seasons |
+| graph | partitions have adjacency | places and their connections |
+| numeric | a measured quantity | coins, arrows, hit points |
+
+**Identity.** Something that persists and can be referred to: a person, a door, a key, a guild, a rumour. An identity has no properties of its own; everything about it is stated through associations. Any identity can also *induce a dimension*: the guild "Harbour Watch" is an identity, and it opens a membership dimension that other identities can be associated with. This is how collectives (§3.3) and possession work.
+
+**Association.** A statement that an identity sits in a particular partition of one or more dimensions, with a short **brief** in prose. Example: *Jan* × space:*guardroom* × time:*night 1* — "dozing over a card game". An individual's trace through time and space (§3.3) is the set of its associations. Associations are identities too, so they can themselves be associated: with a believer (*known by Ash*), a source, or a ruling. This is how each actor keeps its own view of history (§4).
+
+**Constraint.** A rule over dimensions and associations that every legal state must satisfy, or that every legal change must respect. Examples: "a physical identity is in exactly one room at a time", "location changes only along adjacency", "possession is exclusive", "an attempt costs time".
+
+### 7.2 Meta-moves in the model
+
+Every meta-move (§5) is one of a small number of operations:
+
+- add a dimension (the sea has a *weather* dimension);
+- add, refine or coarsen partitions ("this room is part of a hotel" adds a coarser partition above the room);
+- add an identity, or let one induce a dimension;
+- add an association, with its brief;
+- add a constraint, or declare a shape.
+
+Ordinary generation (opening a door) uses the same operations; a meta-move only gives a privileged player direct control over them.
+
+### 7.3 The ossification ladder
+
+Each dimension, and each part of the world, sits on a rung. Climbing is lazy: it happens when play keeps relying on something.
+
+| Rung | What exists | Enforced by (§6) |
+|---|---|---|
+| 0. Brief | prose in associations only | soft guardrails |
+| 1. Shaped | declared shape and partitions | agentic filtering: judges check proposals against the structure |
+| 2. Constrained | constraints over the dimension | hard guardrails: code generated from the constraints |
+
+Common constraints are drawn from a small library of templates (cardinality, exclusive possession, movement along adjacency, ordered transitions, costs) that compile directly into validators and tools. A novel constraint can be written as code by an agent, checked by the referee and by tests, and then locked. Constraints that recur are promoted into the template library.
+
+### 7.4 Worked example: the prison dungeon
+
+**Dimensions**
+
+- *Space* (graph): cell, corridor, guardroom, armoury, yard, gate. Edges: cell–corridor (via the cell door), corridor–guardroom, corridor–yard, guardroom–armoury, yard–gate.
+- *Time* (ordered): night 1 → turns within it.
+- *Door state* (ordered): open → closed → locked.
+- *Alert* (ordered clock, 0–4): how roused the guards are.
+- *Held by* (induced by each actor): who carries what.
+
+**Identities**: Ash (player), Jan (guard), cell door, iron key, Harbour Watch (collective, induces a membership dimension).
+
+**Associations** (with briefs)
+
+- Ash × space:cell × time:t0 — "wakes on wet straw, wrists raw".
+- Jan × space:guardroom × time:t0 — "dozing over cards".
+- Jan × membership:Harbour Watch — "sergeant, ten years in".
+- iron key × held-by:Jan — "on a ring at his belt".
+- cell door × space:{cell, corridor} × door-state:locked — "rusted, but the lock is new".
+
+**Constraints**
+
+1. Ash, Jan and the key are each in exactly one space partition per time. *(template: cardinality)*
+2. Movement follows edges; an edge through a door is passable only if the door is not locked. *(template: movement along adjacency)*
+3. Locked → closed requires the mover to hold the matching key, or a successful attempt. *(template: ordered transition with condition)*
+4. Every attempt advances time by one turn; a noisy attempt also advances *alert*. *(template: cost)*
+5. The key is held by at most one actor. *(template: exclusive possession)*
+
+**Ossifying in play.** At the start, the armoury exists only as a brief ("a heavy door at the far end of the guardroom"). When Ash first tries its door, it climbs: a door-state association is added (rung 1), and constraints 2 and 3 now cover it (rung 2). If a privileged player then declares "the prison is the brig of a ship", that coarsens space (ship ⊃ brig ⊃ cell), adds a *sea state* dimension, and every existing constraint still holds.
+
+### 7.5 Open questions
+
+- How are partitions over time handled: is "now" a partition, or a cursor that moves along the time dimension?
+- When an association's brief contradicts a constraint added later, which wins, and is that a retcon?
+- How do the primitives express costs and outcomes of attempts (the rulings model) — as constraints, or as a separate action primitive?
