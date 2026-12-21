@@ -1,6 +1,6 @@
-# Storage design: durable world state
+# Technical design
 
-Status: proposal. This describes *how* to store the world model of [target-spec.md](target-spec.md) §7 so it survives sessions and answers the questions the game asks of it. A working schema is in [`db/schema.sql`](../db/schema.sql), and [`db/examples/prison.sql`](../db/examples/prison.sql) seeds the prison dungeon of §7.5 and runs every query below against it (tested on PostgreSQL 16 with pgvector).
+Status: proposal. This describes *how* to build what [target-spec.md](target-spec.md) asks for. Sections 1–9 cover storage: keeping the world model of §7 durable, and answering the questions the game asks of it. Section 10 covers the context builder, which turns that store into what each agent sees. A working schema is in [`db/schema.sql`](../db/schema.sql), and [`db/examples/prison.sql`](../db/examples/prison.sql) seeds the prison dungeon of §7.5 and runs every query below against it (tested on PostgreSQL 16 with pgvector).
 
 ## 1. Recommendation in short
 
@@ -134,9 +134,83 @@ Reparenting a subtree ("this prison is the brig of a ship") rewrites the `ltree`
 
 The repository layer hides SQL behind tool-shaped functions, so swapping or adding a store later stays local.
 
-## 10. Next steps
+## 10. Context builder
+
+Every agent call (narrator, referee, NPC agent, crystalliser) starts from a context built for that call. The context builder turns the store into that context in stages: fast retrieval, scoring, an algorithmic layout, and optionally an agentic rewrite.
+
+### 10.1 The request
+
+A build starts from a request that fixes four things:
+
+- **Task**: what the agent is about to do. Examples: narrate this beat, rule on this attempt, decide what Jan does, crystallise the armoury door.
+- **Focus**: the anchors. The place, the beat, the identities involved, and the player's words.
+- **Perspective**: whose knowledge applies. An NPC agent sees only its own `belief` view (§6). The narrator sees what the player characters can perceive, plus hidden facts the scene needs, marked as secret. The referee sees the truth.
+- **Budget**: tokens and time. The narrator's turn must fit the ~2 s loop; session prep can take minutes.
+
+The perspective is applied as a filter *in every stage*, not afterwards, so nothing an actor cannot know ever enters its context.
+
+### 10.2 Stage 1: retrieve candidate fragments
+
+A **fragment** is one retrievable unit: an association with its brief, an event (narration, ruling, retcon), a rule, or an identity's summary. Each fragment carries its id, text, source, strength (the lattice position of its values) and validity in beats. Three retrievers run in parallel.
+
+| Retriever | Finds | How | Speed |
+|---|---|---|---|
+| Structural | What is *near* the focus | Walk the dimensions out from the anchors: containment ancestors per dimension (zoom out), descendants down to the needed scale (zoom in), adjacent partitions within k hops, identities present and what they carry, active clocks, rules covering the touched dimensions, recent events at the place. Score = structural distance (hops, scale difference, beats ago). | ms (SQL, §2 queries) |
+| Semantic | What is *about the same thing* | Vector and full-text search over briefs, prose and rulings, with the task text and focus briefs as the query. Finds what structure misses: the rumour about the armoury told three sessions ago, precedent for forcing a lock. | ms (pgvector + FTS) |
+| Agentic | What needs *judgement to find* | An explorer agent with the same read-only query tools follows leads ("who else wants this key?") until it runs out of budget or leads. | seconds to minutes |
+
+The agentic explorer is too slow for the turn loop. It runs when the stakes justify it (a novel ruling, crystallisation, a meta-move), or ahead of time: between turns, while the players are talking, and during session prep. Its findings are cached as fragments scoped to the scene.
+
+### 10.3 Stage 2: score and select
+
+Candidates are merged and scored on:
+- **relevance**: semantic similarity;
+- **proximity**: structural distance;
+- **recency**: beats ago;
+- **salience**: open clocks, unresolved goals, active threats, things the player named;
+- **coverage**: which identities and dimensions a fragment informs.
+
+Selection is a budgeted, diminishing-returns choice. Fragments are picked greedily by score per token, and each pick lowers the value of fragments that cover the same identities and dimensions (maximal marginal relevance / submodular coverage). This is the practical form of the information-theoretic idea. Each fragment should reduce the agent's uncertainty about *its* decision, and a second fragment saying the same thing adds almost nothing.
+
+### 10.4 Stage 3: linearise algorithmically
+
+The selected fragments are laid out by a deterministic, task-specific template, not by a model.
+
+- **Coarse to fine.** World, region, place, then what is here; long-standing facts before recent ones. This mirrors the zoom of the scale ladder.
+- **Grouped by the questions the task must answer.** This is the decision-tree idea: the layout follows the branches the agent will reason along. For the referee: what is attempted; what resists it; what is at stake; what it can cost; precedent. For the narrator: where we are; who is here; what just happened; what is hidden but needs foreshadowing; the mood. For an NPC agent: what I know; what I want; what I can do.
+- **Strength stays visible.** Vague values remain vague in the text ("somewhere in the prison", "two to four guards", "Ash believes ..."), so the principle that facts are no stronger than their words survives into the prompt.
+- **Stable first, volatile last.** The campaign and scene layers change rarely and go first, so they can be reused as a cached prompt prefix. The beat-level fragments go last.
+
+### 10.5 Stage 4: tailor (optional, agentic)
+
+A rewriting agent can turn the laid-out fragments into a short, coherent briefing written for the task: "You are Jan. You have been on duty since dusk and ...". This helps agents that act in character, and it compresses the context.
+
+It is also the stage most likely to break rules: inventing precision, or leaking secrets across perspectives. Two guards apply:
+- every sentence of the briefing cites the fragment ids it rests on, and a check rejects claims with no fragment behind them, or stronger than the fragment;
+- the referee always gets the untailored layout, because it rules on exact facts.
+
+To fit the turn loop, the scene briefing is tailored once, when the scene changes. Each turn then only appends the new beat's fragments to it.
+
+### 10.6 Per task
+
+| Task | Retrievers | Tailoring | Budget |
+|---|---|---|---|
+| Narrate a beat | structural + semantic; cached scene exploration | scene briefing, cached | within the ~2 s loop |
+| Rule on an attempt | structural + semantic (precedent); agentic if novel | none | ~seconds |
+| NPC decides | structural + semantic, within its belief view | in-character briefing | can run ahead, between turns |
+| Crystallise / meta-move | all three | none | seconds |
+| Session prep, recap | all three, wide | recap story | minutes, offline |
+
+### 10.7 Storage support and feedback
+
+- A `fragment` view over associations, events, rules and identities gives the retrievers one shape to work with. Briefs get embeddings, written asynchronously like prose.
+- Each build is logged as an event: the request, the fragment ids, and the final text's hash. This makes "what did the narrator see when it said that?" answerable. That matters for debugging, for retcons, and for checking the strength principle afterwards.
+- Agents cite the fragments they used. Fragments that keep getting selected but never cited lower their scores. Facts an agent had to ask for, but did not get, go to the gap log and raise the scores of their kind. Both are signals for tuning, and for the ossification ladder.
+
+## 11. Next steps
 
 1. Pick the language of the agent loop; write the repository layer with the five tools of the prison test (look, move, travel, attempt, meta-move) on top of this schema.
 2. Run `db/examples/prison.sql` in CI against a pgvector Postgres image.
 3. Implement the rule templates (cardinality, movement along adjacency, ordered transition with condition, cost, exclusive possession) as validators, and one agent-written custom rule end to end.
-4. Decide the open points: one dimension per association and carried things without a place (§3, points 1 and 3), beats plus fuzzy clock time with "now" as a cursor on beats (§4). If agreed, fold them into the spec.
+4. Build the context builder's structural and semantic retrievers and the template layouts for narrator and referee first; add the explorer and tailoring once the prison test runs.
+5. Decide the open points: one dimension per association and carried things without a place (§3, points 1 and 3), beats plus fuzzy clock time with "now" as a cursor on beats (§4). If agreed, fold them into the spec.

@@ -1,8 +1,8 @@
 -- World-state store: schema sketch for the core model of docs/target-spec.md §7.
--- See docs/storage-design.md for the reasoning. PostgreSQL 16+.
+-- See docs/technical-design.md for the reasoning. PostgreSQL 16+.
 --
 -- One campaign = one Postgres schema. Forking a campaign = copying the schema.
--- Time has two axes (docs/storage-design.md §4):
+-- Time has two axes (docs/technical-design.md §4):
 --   beats : story order, always known. Every in-world moment is a beat.
 --   ticks : in-world seconds, optional and possibly fuzzy. Each beat has a
 --           range of possible ticks, exact only where play tracks time.
