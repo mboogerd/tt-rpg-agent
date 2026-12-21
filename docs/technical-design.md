@@ -37,6 +37,183 @@ Further questions that need no new structure: what happened here recently (event
 
 ## 3. Mapping the core model to tables
 
+At a glance: the log says *why*, the world model says *what*, and beats say *when*.
+
+```mermaid
+flowchart LR
+    subgraph WHY["Why: the log"]
+        EV["Event<br/><i>attempt, ruling, move,<br/>narration, retcon</i>"]
+        RU["Ruling<br/><i>case law</i>"]
+    end
+    subgraph WHAT["What: the world model (spec §7)"]
+        ID["Identity<br/><i>Ash, door, key, guild</i>"]
+        DI["Dimension<br/><i>space, door state, alert</i><br/>strength on lattice axes"]
+        PA["Partition<br/><i>room, rank, night 1</i><br/>containment tree"]
+        ED["Edge<br/><i>adjacency, via a door</i>"]
+        AS["Association = fact<br/>identity × partition or range<br/>brief + quote<br/>valid in beats, tx in events"]
+        RL["Rule<br/><i>constraint → validator</i>"]
+        KN["Knowledge / belief<br/><i>what each actor knows</i>"]
+    end
+    subgraph WHEN["When: time"]
+        TL["Timeline<br/><i>per actor or group</i>"]
+        BE["Beat<br/>ordered on its timeline<br/>min/max duration, pin"]
+        BL["Beat link<br/><i>order across timelines</i>"]
+        ST["Stretch<br/>free · governed · skip"]
+    end
+    EV -->|source of| AS
+    EV --> RU
+    ID -->|described by| AS
+    AS -->|along| DI
+    AS -->|in| PA
+    DI -->|divided into| PA
+    PA -->|connected by| ED
+    ID -.->|induces| DI
+    ID -.->|via| ED
+    RL -->|governs| DI
+    KN -->|links actor to| AS
+    AS -->|valid over| BE
+    TL --> BE
+    ST --> BE
+    BL --> BE
+    RL -.->|runs| ST
+```
+
+The tables, with their key columns (helper tables `archetype` and `gap` left out):
+
+```mermaid
+erDiagram
+    EVENT {
+        bigint seq PK "append-only log: why"
+        bigint beat "in-world moment"
+        bigint actor_id "who acted"
+        text role "player, npc, referee, narrator, meta"
+        text kind "attempt, ruling, move, retcon, narration"
+        text body "prose, searchable"
+        bigint caused_by FK "attempt -> ruling -> change"
+    }
+    TIMELINE {
+        bigint id PK "one actor or group"
+        text name
+    }
+    STRETCH {
+        bigint id PK
+        bigint timeline_id FK
+        text mode "free, governed, skip"
+        bigint unit_ticks "round or turn length"
+    }
+    BEAT {
+        bigint n PK "story order"
+        bigint timeline_id FK
+        bigint prev FK "previous beat on timeline"
+        bigint stretch_id FK
+        bigint dur_min "seconds since prev"
+        bigint dur_max "null = unknown"
+        bigint pin "exact time, once fixed"
+    }
+    BEAT_LINK {
+        bigint before FK
+        bigint after FK
+        bigint gap_min
+        bigint gap_max
+        text quote "words that ordered them"
+    }
+    CLOCK {
+        bigint timeline_id PK "now, per timeline"
+        bigint beat FK
+    }
+    IDENTITY {
+        bigint id PK "person, door, key, guild"
+        text name
+        text kind
+        text archetype "crystallised from"
+        smallint rung "ossification"
+        text brief
+    }
+    DIMENSION {
+        bigint id PK "space, door state, alert"
+        text name
+        text shape "set, ordered, graph, numeric"
+        jsonb strength "position on the lattice axes"
+        text cardinality "one or many"
+        bigint induced_by FK "identity opening it"
+    }
+    PARTITION {
+        bigint id PK "room, rank, night 1"
+        bigint dimension_id FK
+        bigint parent_id FK "containment tree"
+        ltree path "zoom in and out"
+        smallint scale "log ladder"
+        int8range span "time partitions: beats"
+        bigint identity_id FK "reified, can carry facts"
+    }
+    EDGE {
+        bigint id PK "adjacency on top"
+        bigint a FK
+        bigint b FK
+        bigint via_id FK "door, road, bridge"
+        bigint cost_ticks
+        int8range valid "beats"
+        int8range tx "record"
+    }
+    ASSOCIATION {
+        bigint id PK "a fact"
+        bigint identity_id FK
+        bigint dimension_id FK
+        bigint partition_id FK "where, possibly coarse"
+        numrange value "possible values"
+        text brief
+        text quote "words it rests on"
+        bigint believer_id FK "null = truth"
+        int8range valid "beats it holds"
+        int8range tx "events it is the record"
+        bigint source_seq FK
+    }
+    KNOWLEDGE {
+        bigint actor_id FK
+        bigint association_id FK
+        text how "witnessed, told, inferred"
+    }
+    RULE {
+        bigint id PK "constraint"
+        text template "cardinality, adjacency, cost"
+        jsonb params
+        text code_ref "generated validator"
+        text status "proposed, locked, retired"
+    }
+    RULING {
+        bigint seq PK "case law"
+        bigint attempt_seq FK
+        text action "bare action"
+        smallint difficulty
+        text outcome "success with cost, twist"
+        jsonb cost
+    }
+
+    TIMELINE ||--o{ STRETCH : "runs in"
+    TIMELINE ||--o{ BEAT : "orders"
+    STRETCH ||--o{ BEAT : "groups"
+    BEAT |o--o{ BEAT : "prev"
+    BEAT ||--o{ BEAT_LINK : "before / after"
+    TIMELINE ||--|| CLOCK : "now"
+    DIMENSION ||--o{ PARTITION : "divided into"
+    PARTITION |o--o{ PARTITION : "contains"
+    PARTITION ||--o{ EDGE : "connects"
+    IDENTITY |o--o{ EDGE : "via"
+    IDENTITY |o--o{ DIMENSION : "induces"
+    IDENTITY |o--o| PARTITION : "reifies"
+    IDENTITY ||--o{ ASSOCIATION : "is described by"
+    DIMENSION ||--o{ ASSOCIATION : "along"
+    PARTITION |o--o{ ASSOCIATION : "in"
+    IDENTITY |o--o{ ASSOCIATION : "believes"
+    IDENTITY ||--o{ KNOWLEDGE : "knows"
+    ASSOCIATION ||--o{ KNOWLEDGE : "known by"
+    EVENT ||--o{ ASSOCIATION : "source of"
+    EVENT ||--o| RULING : "is"
+    DIMENSION }o--o{ RULE : "governed by"
+    STRETCH }o--o| RULE : "governed by"
+```
+
+
 | Spec concept | Table | Notes |
 |---|---|---|
 | Identity | `identity` | Name, kind, archetype it crystallised from, rung, brief |
