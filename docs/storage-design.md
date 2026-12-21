@@ -1,0 +1,123 @@
+# Storage design: durable world state
+
+Status: proposal. This describes *how* to store the world model of [target-spec.md](target-spec.md) §7 so it survives sessions and answers the questions the game asks of it. A working schema is in [`db/schema.sql`](../db/schema.sql), and [`db/examples/prison.sql`](../db/examples/prison.sql) seeds the prison dungeon of §7.5 and runs every query below against it (tested on PostgreSQL 16 with pgvector).
+
+## 1. Recommendation in short
+
+- **One PostgreSQL database**, one schema per campaign. Extensions: `btree_gist` (time-range constraints), `ltree` (containment trees), `pgvector` (similarity search over prose and rulings).
+- **Two kinds of record.** An append-only **event log** says *why* things changed (attempts, rulings, meta-moves, retcons, narration). **Bitemporal fact tables** (identities, dimensions, partitions, edges, associations) say *what* is true. Both are written in the same transaction, and every fact points at the event that created it.
+- **Time is the valid-time axis**, not a coordinate on each association. Every fact holds during a range of game ticks, and every fact is the record during a range of event numbers. Ordinary play closes the first range; only a retcon closes the second.
+- **Hard guardrails live in two places.** Universal ones (one place at a time, exclusive possession) are database constraints. Everything else becomes validator code that runs inside the turn's transaction before commit.
+- **Agents never write SQL.** They call tools (move, travel, attempt, meta-moves); a thin repository layer resolves names to ids, runs validators and writes.
+
+Why Postgres and not a graph or bitemporal specialist database: the world graphs are small (hundreds of places in play, not millions), while the hard parts are time ranges, constraints, transactions, text and vector search. Postgres does all of these in one store, so a turn is one atomic transaction. See §9 for the alternatives.
+
+## 2. What the store must answer
+
+These come from the roadmap (core loop, context builder, rulings, agentic simulation, multiplayer).
+
+| # | Question | Who asks | How (example in `prison.sql`) |
+|---|---|---|---|
+| Q1 | What is here, now? | Narrator context, player look | Associations in a space partition whose valid range contains now; carried things follow their holder |
+| Q2 | Where can I get to, and what does it cost? | `move`, `travel` | Edges valid now whose door is not locked; pathfinding over that subgraph |
+| Q3 | Apply a turn atomically | Every tool | One transaction: events, ruling, closed ranges, new facts, validators |
+| Q4 | Reject an illegal state | Hard guardrails | Exclusion constraint: same identity, same single-valued dimension, overlapping time |
+| Q5 | Where has this actor been? | Actor trace (§3.3), recaps | One identity's associations in space, ordered by valid range |
+| Q6 | What does this actor believe? | Agentic simulation (§4) | Own belief rows, else the true facts it knows about |
+| Q7 | What was true then, and what did we think was true before the retcon? | Referee, consistency checks | `valid @> tick` and `tx @> seq` |
+| Q8 | Zoom out and in | Context builder | `ltree` ancestors (`@>`) and descendants (`<@`) |
+| Q9 | Have we ruled on something like this before? | Referee (case law) | Full text plus vector similarity over the bare action, and tags |
+| Q10 | Walk a dimension, or gather an identity | §7.2 "two readings" | Filter by dimension, or by identity |
+
+Further questions that need no new structure: what happened here recently (events by `place_id`), which dimensions and archetypes are used most (event log, for promotion up the ladder), where partitions in two dimensions disagree (join one identity's associations across dimensions; mismatches are story hooks).
+
+## 3. Mapping the core model to tables
+
+| Spec concept | Table | Notes |
+|---|---|---|
+| Identity | `identity` | Name, kind, archetype it crystallised from, rung, brief |
+| Dimension | `dimension` | Shape (`null` while still at rung 0), cardinality `one`/`many`, `induced_by` an identity |
+| Partition | `partition` | `parent_id` plus a materialised `ltree` path; `scale` on the log ladder; `ord` for ordered shapes; `span` for time partitions |
+| Adjacency | `edge` | Between any two partitions, any level; `via_id` is the door, road or bridge; traversal cost in ticks |
+| Association | `association` | One identity in one partition (or with one numeric value) of one dimension, with a brief |
+| Perspective | `association.believer_id`, `knowledge` | See §6 |
+| Constraint | `rule` | Template name and parameters, or a reference to agent-written code; proposed, locked or retired |
+| Rulings log | `ruling` | Bare action, difficulty, outcome (success, success with cost, failure with twist, failure), cost, tags, embedding |
+| Archetypes, gaps | `archetype`, `gap` | Crystallisation templates; things the vocabulary could not yet express |
+
+Three modelling choices go slightly beyond the spec and are worth agreeing on:
+
+1. **An association names one dimension.** The spec allows one association across several dimensions (*cell door* × space:{cell, corridor} × door-state:locked). In storage that becomes an edge between cell and corridor running *via* the door, plus one door-state association. A statement that really spans dimensions is several rows sharing a brief. This keeps indexes and constraints simple.
+2. **Time is not stored as a partition on each association.** It is the valid range of every row. Named time partitions ("night 1", "the third dynasty") still exist, with a `span` of ticks, so "what happened during night 1" is a range overlap.
+3. **Carried things have no place of their own.** The iron key is *held by* Jan; where it is in space follows from where Jan is. Dropping it ends the *held by* row and starts a space row. This stops the two from drifting apart.
+
+Partitions can be reified as identities (`partition.identity_id`) when they need to carry associations of their own, for example a room that is *flooded*. Associations can likewise get an identity row, with the same id, when something needs to be said about them (a source, a ruling).
+
+## 4. Time
+
+- **Ticks.** Game time is a 64-bit count of in-world seconds. That covers the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³).
+- **"Now" is a cursor**, a row in `clock`. This answers the first open question of spec §7.6. Later, a split party could get one cursor per group, merged when they meet again.
+- **Two ranges per fact.** `valid` is when it holds in the world. `tx` is between which events this row was the record.
+- **Ordinary play** closes a `valid` range and opens a new row: Ash was in the cell `[0, 360)`, then in the corridor `[360, ∞)`. An open-ended range means "until further notice", so closing it is not a revision of history.
+- **A retcon** is the only thing that closes a `tx` range: the old row stays, marked as superseded at the retcon's event, and a corrected row is added. So the system can always say both "Jan was in the yard all night" and "until event 7 we had him in the guardroom". The retcon itself is an out-of-character event by the referee, as agreed.
+
+## 5. Writing: one turn, one transaction
+
+A tool call (move, travel, attempt, meta-move) does this, in one database transaction:
+
+1. Load the slice of state the tool needs (Q1, Q2 shape queries).
+2. Append the events: the player's attempt, the referee's ruling, the resulting state changes.
+3. Close and open fact rows. Advance the clock by the cost.
+4. Run the validators for the rules that cover the touched dimensions. The universal ones are already enforced by the database (the exclusion constraint is deferred to commit, so intermediate steps may briefly overlap).
+5. Commit, or roll back and return the violation to the referee, who turns it into a ruling and the narrator into story.
+
+This maps directly onto the ossification ladder (§7.4):
+
+| Rung | Enforced by | Where |
+|---|---|---|
+| 0. Brief | soft guardrails | briefs go into the narrator's context |
+| 1. Shaped | judge agents | they see the dimension's declared shape and partitions and check proposals before step 3 |
+| 2. Constrained | hard guardrails | database constraints for universal templates; generated validator code in step 4 for the rest |
+
+Speculation (an NPC agent weighing options, the referee dry-running a ruling) uses the same path inside a transaction that is rolled back. Saves and forks of a whole campaign copy its Postgres schema.
+
+For multiplayer, turns from several players are serialised per campaign (an advisory lock on the campaign, or `serializable` isolation with retry). Contention is tiny: a handful of players, a few writes per turn.
+
+## 6. Perspectives and knowledge
+
+Each actor's agent should see only what that actor knows (spec §4). Copying the world per actor would explode, so:
+
+- **True things an actor knows** are links in `knowledge` (actor, association, when, how: witnessed, told, inferred). When an event happens in a place, the tool layer adds links for everyone present.
+- **False or partial beliefs** are ordinary association rows with `believer_id` set. Ash believing the key is in the armoury is one row. It is checked by the same exclusion constraint, per believer, so an actor cannot believe the key is in two places at once.
+- **An actor's view** (`belief` view) is its own belief rows, else the true facts it knows about. This is what the agent for that actor gets as context.
+
+## 7. Prose, case law and search
+
+- **Prose (tier 1)** is the `body` of narration and utterance events, with a full-text index and an optional embedding. It is binding for nothing, but searchable, so crystallisation can find "what did we say about the armoury door".
+- **Case law** is the `ruling` table. The referee looks up precedent by the *bare* action (not the player's pitch), combining vector similarity, full text and tags. Similar actions in similar circumstances should get similar difficulty and costs.
+- Embeddings are produced asynchronously after commit, so they never slow down a turn.
+
+## 8. Size and performance
+
+A long campaign might hold 10⁵–10⁶ associations and as many events. Postgres handles that without tuning. Partial indexes on current rows (`where upper_inf(tx)`) keep the hot queries fast as history grows. Pathfinding loads the small passable subgraph into code (A*) rather than running in SQL; the recursive query in Q2 shows the data is sufficient. Coarse travel between cities uses coarse edges, so the graph walked is small at every scale.
+
+Reparenting a subtree ("this prison is the brig of a ship") rewrites the `ltree` paths under it in one statement. Containment is not versioned: coarsening says it *always was* a ship, and the event log keeps when we learned that.
+
+## 9. Alternatives considered
+
+| Option | Strength | Why not (for now) |
+|---|---|---|
+| Graph database (e.g. Neo4j) | Native pathfinding and traversal | Second store next to text, vectors and time; weaker range constraints; our graphs are small |
+| Bitemporal database (e.g. XTDB) | Valid and record time built in | Smaller ecosystem, no vector search; we only need bitemporality on a few tables |
+| SQLite | Embedded, zero setup, good for a local prototype | No exclusion constraints, `ltree` or concurrent writers; harder for multiplayer |
+| Pure event sourcing (log only, rebuild state) | Full replay | Every query needs a projection anyway; the fact tables *are* that projection, kept transactionally |
+| Document store | Flexible | Constraints and cross-identity queries are exactly what we need and what it lacks |
+
+The repository layer hides SQL behind tool-shaped functions, so swapping or adding a store later stays local.
+
+## 10. Next steps
+
+1. Pick the language of the agent loop; write the repository layer with the five tools of the prison test (look, move, travel, attempt, meta-move) on top of this schema.
+2. Run `db/examples/prison.sql` in CI against a pgvector Postgres image.
+3. Implement the rule templates (cardinality, movement along adjacency, ordered transition with condition, cost, exclusive possession) as validators, and one agent-written custom rule end to end.
+4. Decide the open points: one dimension per association and carried things without a place (§3, points 1 and 3), "now" as a cursor (§4). If agreed, fold them into the spec.
