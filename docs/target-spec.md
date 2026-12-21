@@ -67,7 +67,7 @@ Everything above is expressed with four primitives. Two are the essence (dimensi
 |---|---|---|
 | set | unordered categories | culture, condition tags |
 | ordered | partitions have an order | clocks, ranks, seasons |
-| graph | partitions have adjacency | places and their connections |
+| graph | partitions have adjacency (a topology on top of containment, see §7.2) | places and their connections |
 | numeric | a measured quantity | coins, arrows, hit points |
 
 **Identity.** Something that persists and can be referred to: a person, a door, a key, a guild, a rumour. An identity has no properties of its own; everything about it is stated through associations. Any identity can also *induce a dimension*: the guild "Harbour Watch" is an identity, and it opens a membership dimension that other identities can be associated with. This is how collectives (§3.3) and possession work.
@@ -80,7 +80,7 @@ Everything above is expressed with four primitives. Two are the essence (dimensi
 
 **Depth is per partition; scale is a tag.** Each partition is refined on its own terms, and only when play needs it (§1). Sibling partitions need not share a layering: one nation has provinces, another states, a city-state nothing in between; a cottage goes straight to rooms while a starship has decks and sections. To keep scales comparable, every partition carries a **scale** on a fixed logarithmic ladder (roughly 10ⁿ metres for space, 10ⁿ seconds for time), separate from its depth in the tree. Names like "province" or "state" are labels, not levels. Where a setting does need uniform layering ("every nation has provinces"), that is added as a constraint, not built into the structure.
 
-**One dimension, one tree.** A dimension's partitions form a strict tree. When something is divided in several overlapping ways (administrative provinces, geographic regions, language areas), each division is its own dimension.
+**Containment is a tree; topology sits on top.** A dimension has two separate structures. *Containment* (which partition lies inside which) is a strict tree; that is what scale and refinement work on. When something is divided in several overlapping ways (administrative provinces, geographic regions, language areas), each division is its own dimension. *Adjacency* (which partitions connect to which) is a graph over the partitions, at any level and across levels: a corridor connects to a room, a city to a city, a harbour to a sea lane. Adjacency is data, not constraints: edges are stored (and can be identities themselves, such as a door or a road, carrying conditions like "locked"), and routes are derived by pathfinding. Only the general rule ("movement follows edges") is a constraint. Coarse adjacency can exist before the finer partitions do: two cities can be connected by a road long before any street is defined, which is what the *travel* tool relies on.
 
 **Identities are the things; dimensions are the lenses.** A nation, guild or empire is an identity, not a partition. It holds its aspects together through associations with a partition in each relevant dimension: sovereignty, economy, culture, territory in space. The two readings use the same data: "what is France?" gathers one identity's associations across dimensions; "who uses the euro?" walks one dimension. Neither is primary.
 
