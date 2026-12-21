@@ -2,9 +2,12 @@
 -- See docs/storage-design.md for the reasoning. PostgreSQL 16+.
 --
 -- One campaign = one Postgres schema. Forking a campaign = copying the schema.
--- Game time is counted in ticks (1 tick = 1 second of in-world time).
+-- Time has two axes (docs/storage-design.md §4):
+--   beats : story order, always known. Every in-world moment is a beat.
+--   ticks : in-world seconds, optional and possibly fuzzy. Each beat has a
+--           range of possible ticks, exact only where play tracks time.
 -- Every fact carries two ranges:
---   valid : the game ticks during which the fact holds in the world
+--   valid : the beats during which the fact holds in the world
 --   tx    : the event sequence numbers during which this row is the record
 --           (only retcons close a tx range; ordinary play closes valid ranges)
 
@@ -19,7 +22,7 @@ create extension if not exists vector;
 create table event (
   seq         bigint generated always as identity primary key,
   recorded_at timestamptz not null default now(),
-  game_tick   bigint not null,
+  beat        bigint not null,             -- the in-world moment it belongs to (out-of-character events: the current beat)
   actor_id    bigint,                      -- the identity that acted (null for system)
   place_id    bigint,                      -- where it happened (space partition), for "what happened here"
   role        text not null check (role in ('player','npc','referee','narrator','meta','system')),
@@ -34,11 +37,71 @@ create index event_tsv on event using gin (tsv);
 create index event_kind on event (kind, seq);
 create index event_place on event (place_id, seq);
 
--- The world clock. "Now" is a cursor, not a partition (spec §7.6, first open question).
+-- ---------------------------------------------------------------------------
+-- Time. Beats are ordered; how much in-world time passes between them may be unknown.
+-- ---------------------------------------------------------------------------
+-- A stretch is a run of beats under one regime:
+--   free     : conversational play, time not tracked (beats have no fixed duration)
+--   governed : a subsystem counts time exactly (combat rounds, exploration turns)
+--   skip     : a fast-forward ("we sleep until morning"), one beat with a coarse duration
+create table stretch (
+  id          bigint generated always as identity primary key,
+  mode        text not null check (mode in ('free','governed','skip')),
+  unit_ticks  bigint,                      -- governed: length of one round or turn
+  rule_id     bigint,                      -- governed: the subsystem (rule) that runs it
+  brief       text,
+  created_seq bigint not null references event(seq)
+);
+
+create table beat (
+  n           bigint primary key,          -- story order
+  stretch_id  bigint not null references stretch(id),
+  dur_min     bigint not null default 0,   -- in-world seconds since the previous beat: at least
+  dur_max     bigint,                      -- ... at most; null = unknown
+  pin         bigint,                      -- exact tick, once the referee has fixed it
+  brief       text,
+  created_seq bigint not null references event(seq),
+  check (dur_max is null or dur_max >= dur_min)
+);
+
+-- "Now" is a cursor on story order (spec §7.6, first open question).
 create table clock (
   name text primary key default 'world',
-  tick bigint not null
+  beat bigint not null references beat(n)
 );
+
+-- Move the story on by one beat: dur_min/dur_max seconds since the previous beat.
+create function advance(p_stretch bigint, p_min bigint, p_max bigint, p_brief text) returns bigint
+language sql as $$
+  insert into beat (n, stretch_id, dur_min, dur_max, brief, created_seq)
+    select coalesce(max(n), 0) + 1, p_stretch, p_min, p_max, p_brief, (select max(seq) from event) from beat;
+  update clock set beat = (select max(n) from beat) where name = 'world';
+  select max(n) from beat;
+$$;
+
+-- Possible in-world time of every beat: a simple temporal network over a chain.
+-- Each pin bounds every other beat, forwards with the sums of durations and
+-- backwards likewise. lo/hi are null where nothing bounds them. lo > hi means
+-- the pins and durations contradict each other: a validator must reject that.
+create view beat_time as
+with c as (
+  select n, pin,
+         sum(dur_min) over w as cmin,
+         sum(coalesce(dur_max, 1e15)::numeric) over w as cmax   -- 1e15 stands for "unbounded"
+  from beat window w as (order by n)
+),
+b as (
+  select x.n,
+    max(case when a.n <= x.n then a.pin + (x.cmin - a.cmin) else a.pin - (a.cmax - x.cmax) end) as lo,
+    min(case when a.n <= x.n then a.pin + (x.cmax - a.cmax) else a.pin - (a.cmin - x.cmin) end) as hi
+  from c x left join c a on a.pin is not null
+  group by x.n
+)
+select n,
+       case when lo > -1e14 then lo::bigint end as lo,
+       case when hi <  1e14 then hi::bigint end as hi,
+       coalesce(lo <= hi, true) as consistent
+from b;
 
 -- ---------------------------------------------------------------------------
 -- Identities: anything that persists and can be referred to.
@@ -77,7 +140,7 @@ create table partition (
   name        text not null,
   scale       smallint,                       -- log10 ladder (metres for space, seconds for time)
   ord         numeric,                        -- position, for ordered shapes
-  span        int8range,                      -- for the time dimension: ticks covered by "night 1"
+  span        int8range,                      -- for the time dimension: beats covered by "night 1"
   identity_id bigint references identity(id), -- a partition reified as an identity, so it can carry associations
   brief       text,
   created_seq bigint not null references event(seq)
@@ -93,7 +156,7 @@ create table edge (
   b           bigint not null references partition(id),
   directed    boolean not null default false,
   via_id      bigint references identity(id),  -- the door, road or bridge this edge runs through
-  cost_ticks  bigint not null default 0,        -- time to traverse
+  cost_ticks  bigint not null default 0,        -- in-world seconds to traverse (used when time is tracked)
   brief       text,
   valid       int8range not null,
   tx          int8range not null,
@@ -119,7 +182,7 @@ create table association (
   source_seq  bigint not null references event(seq),
   check (partition_id is null or value is null),
   -- Hard guardrail for the cardinality template, enforced by the database itself:
-  -- in a 'one' dimension an identity is in at most one partition at any tick, per believer.
+  -- in a 'one' dimension an identity is in at most one partition at any beat, per believer.
   constraint one_partition_at_a_time exclude using gist (
     identity_id with =, dimension_id with =, (coalesce(believer_id, 0)) with =,
     valid with &&, tx with &&
@@ -133,7 +196,7 @@ create index assoc_who   on association (identity_id, dimension_id) where (upper
 create table knowledge (
   actor_id       bigint not null references identity(id),
   association_id bigint not null references association(id),
-  learned_tick   bigint not null,
+  learned_beat   bigint not null,
   learned_seq    bigint not null references event(seq),
   how            text not null default 'witnessed',  -- witnessed, told, inferred
   primary key (actor_id, association_id)

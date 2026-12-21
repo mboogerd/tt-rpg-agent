@@ -1,24 +1,29 @@
 -- The prison dungeon of docs/target-spec.md §7.5, seeded into db/schema.sql,
 -- followed by the queries the game needs. Run against a fresh schema:
 --   psql -v ON_ERROR_STOP=1 -f db/schema.sql -f db/examples/prison.sql
--- Ticks: 1 tick = 1 game second. Night 1 starts at tick 0.
+-- Story order is counted in beats. In-world time (ticks, 1 tick = 1 second) is tracked
+-- only where play needs it: midnight of night 1 is tick 0.
 
 -- Name lookups. The tool layer does this for the agents, who only ever use names.
 create function iid(n text) returns bigint language sql stable as $$ select id from identity  where name = n $$;
 create function did(n text) returns bigint language sql stable as $$ select id from dimension where name = n $$;
 create function pid(d text, n text) returns bigint language sql stable as
   $$ select p.id from partition p join dimension d on d.id = p.dimension_id where d.name = $1 and p.name = $2 $$;
-create function now_tick() returns bigint language sql stable as $$ select tick from clock where name = 'world' $$;
+create function now_beat() returns bigint language sql stable as $$ select beat from clock where name = 'world' $$;
 create function cur_seq() returns bigint language sql stable as $$ select max(seq) from event $$;
 -- "from now on" and "the record from this event on"
-create function from_now() returns int8range language sql stable as $$ select int8range(now_tick(), null) $$;
+create function from_now() returns int8range language sql stable as $$ select int8range(now_beat(), null) $$;
 create function from_seq() returns int8range language sql stable as $$ select int8range(cur_seq(), null) $$;
 
 -- ===========================================================================
 -- Seed
 -- ===========================================================================
-insert into clock values ('world', 0);
-insert into event (game_tick, role, kind, body) values (0, 'meta', 'seed', 'The prison dungeon.');
+insert into event (beat, role, kind, body) values (1, 'meta', 'seed', 'The prison dungeon.');
+-- The game opens in free play. The first beat is pinned: around midnight of night 1.
+insert into stretch (mode, brief, created_seq) values ('free', 'Ash comes to in the cell', 1);
+select advance(1, 0, null, 'Ash wakes; the harbour bell has just struck midnight') as beat \gset
+update beat set pin = 0 where n = 1;
+insert into clock values ('world', 1);
 
 insert into identity (name, kind, archetype, created_seq) values
   ('Ash', 'actor', null, 1), ('Jan', 'actor', 'guard', 1),
@@ -36,7 +41,7 @@ insert into dimension (name, shape, cardinality, induced_by, created_seq) values
 
 -- Partitions. Paths are filled in by the trigger-free helper below for readability.
 insert into partition (dimension_id, name, scale, span, path, created_seq) values
-  (did('time'), 'night 1', 4, int8range(0, 43200), 'x', 1);
+  (did('time'), 'night 1', 4, int8range(1, null), 'x', 1);   -- open until play leaves the night
 insert into partition (dimension_id, name, scale, path, created_seq) values
   (did('space'), 'prison', 2, 'x', 1);
 insert into partition (dimension_id, parent_id, name, scale, path, created_seq)
@@ -83,7 +88,7 @@ update identity set brief = 'a heavy door at the far end of the guardroom' where
 with here as (select pid('space','guardroom') as p),
 present as (
   select f.identity_id, f.brief from fact f, here
-  where f.dimension_id = did('space') and f.partition_id = here.p and f.valid @> now_tick()
+  where f.dimension_id = did('space') and f.partition_id = here.p and f.valid @> now_beat()
 )
 select i.name, pr.brief, null as carried_by from present pr join identity i on i.id = pr.identity_id
 union all
@@ -92,7 +97,7 @@ select i.name, f.brief, holder.name from fact f
   join present pr on pr.identity_id = hp.identity_id
   join identity holder on holder.id = hp.identity_id
   join identity i on i.id = f.identity_id
-  where f.dimension_id = did('held by') and f.valid @> now_tick();
+  where f.dimension_id = did('held by') and f.valid @> now_beat();
 
 -- ===========================================================================
 -- Q2. Where can Ash get to right now, and how long does it take?
@@ -103,10 +108,10 @@ select i.name, f.brief, holder.name from fact f
 \echo '--- Q2 reachable from the corridor now'
 with recursive passable as (
   select e.a, e.b, e.cost_ticks from edge e
-  where e.dimension_id = did('space') and upper_inf(e.tx) and e.valid @> now_tick()
+  where e.dimension_id = did('space') and upper_inf(e.tx) and e.valid @> now_beat()
     and (e.via_id is null or exists (
       select 1 from fact s where s.identity_id = e.via_id and s.dimension_id = did('door state')
-        and s.valid @> now_tick() and s.partition_id <> pid('door state','locked')))
+        and s.valid @> now_beat() and s.partition_id <> pid('door state','locked')))
 ),
 both_ways as (select a, b, cost_ticks from passable union all select b, a, cost_ticks from passable),
 reach(p, ticks, route) as (
@@ -123,35 +128,42 @@ from reach order by p, ticks;
 -- One transaction. Validators (generated from rules) run before commit.
 -- ===========================================================================
 \echo '--- Q3 attempt, ruling, state change and move in one transaction'
+-- First some free play: nobody says how long it takes.
+insert into event (beat, actor_id, role, kind, body)
+  values (now_beat(), iid('Ash'), 'player', 'utterance', 'Hello? Anyone there? I need water!');
+select advance(1, 0, null, 'Ash shouts for a while; no one comes') as beat \gset
+
 begin;
-update clock set tick = 60 where name = 'world';
-insert into event (game_tick, actor_id, role, kind, body)
-  values (now_tick(), iid('Ash'), 'player', 'attempt', 'I work the lock with the bent nail I pulled from the straw.');
-insert into event (game_tick, role, kind, caused_by, payload)
-  values (now_tick(), 'referee', 'ruling', cur_seq(), '{"door": "cell door"}');
+insert into event (beat, actor_id, role, kind, body)
+  values (now_beat(), iid('Ash'), 'player', 'attempt', 'I work the lock with the bent nail I pulled from the straw.');
+-- The referee switches to governed time: from here the escape is counted in seconds.
+insert into event (beat, role, kind, caused_by, payload)
+  values (now_beat(), 'referee', 'ruling', cur_seq(), '{"door": "cell door"}');
 insert into ruling (seq, attempt_seq, action, difficulty, outcome, cost, rationale, tags)
   values (cur_seq(), cur_seq() - 1, 'pick a simple lock with an improvised tool', 3, 'success_with_cost',
           '{"ticks": 300, "alert": 1}', 'new lock, poor tool: slow and noisy', '{lock,improvised-tool,noise}');
--- the cost: time passes, the watch stirs
-update clock set tick = tick + 300 where name = 'world';
-update association set valid = int8range(lower(valid), now_tick())
+insert into stretch (mode, unit_ticks, brief, created_seq) values ('governed', 60, 'the escape, in one-minute turns', cur_seq());
+-- the cost: five minutes pass, the watch stirs
+select advance(2, 300, 300, 'the lock gives with a screech') as beat \gset
+update association set valid = int8range(lower(valid), now_beat())
   where identity_id = iid('Harbour Watch') and dimension_id = did('alert') and upper_inf(valid) and upper_inf(tx);
 insert into association (identity_id, dimension_id, value, brief, single, valid, tx, source_seq)
   values (iid('Harbour Watch'), did('alert'), 1, 'someone heard scraping metal', true, from_now(), from_seq(), cur_seq());
 -- the door is now closed, not locked
-update association set valid = int8range(lower(valid), now_tick())
+update association set valid = int8range(lower(valid), now_beat())
   where identity_id = iid('cell door') and dimension_id = did('door state') and upper_inf(valid) and upper_inf(tx);
 insert into association (identity_id, dimension_id, partition_id, brief, single, valid, tx, source_seq)
   values (iid('cell door'), did('door state'), pid('door state','closed'), 'the lock hangs open', true, from_now(), from_seq(), cur_seq());
--- Ash steps into the corridor (move tool: adjacent only, edge now passable)
-insert into event (game_tick, actor_id, role, kind, payload)
-  values (now_tick(), iid('Ash'), 'player', 'move', '{"to": "corridor"}');
-update association set valid = int8range(lower(valid), now_tick())
+-- Ash steps into the corridor (move tool: adjacent only, edge now passable, costs the edge's 10 seconds)
+insert into event (beat, actor_id, role, kind, payload)
+  values (now_beat(), iid('Ash'), 'player', 'move', '{"to": "corridor"}');
+select advance(2, 10, 10, 'Ash slips into the corridor') as beat \gset
+update association set valid = int8range(lower(valid), now_beat())
   where identity_id = iid('Ash') and dimension_id = did('space') and upper_inf(valid) and upper_inf(tx);
 insert into association (identity_id, dimension_id, partition_id, brief, single, valid, tx, source_seq)
   values (iid('Ash'), did('space'), pid('space','corridor'), 'barefoot on cold flagstones', true, from_now(), from_seq(), cur_seq());
 commit;
-select now_tick() as now;
+select now_beat() as now;
 
 -- ===========================================================================
 -- Q4. Hard guardrail: an identity cannot be in two rooms at once.
@@ -168,7 +180,8 @@ commit;
 -- Q5. Ash's trace through space and time (spec §3.3).
 -- ===========================================================================
 \echo '--- Q5 trace of Ash'
-select p.name as place, f.valid, f.brief from fact f join partition p on p.id = f.partition_id
+select p.name as place, f.valid as beats, t.lo as from_tick_earliest, t.hi as from_tick_latest, f.brief
+from fact f join partition p on p.id = f.partition_id join beat_time t on t.n = lower(f.valid)
 where f.identity_id = iid('Ash') and f.dimension_id = did('space') order by lower(f.valid);
 
 -- ===========================================================================
@@ -176,12 +189,12 @@ where f.identity_id = iid('Ash') and f.dimension_id = did('space') order by lowe
 -- An actor's view = its own belief rows, else the true rows it knows about.
 -- ===========================================================================
 \echo '--- Q6 what Ash believes'
-insert into event (game_tick, role, kind, body) values (now_tick(), 'narrator', 'narration',
+insert into event (beat, role, kind, body) values (now_beat(), 'narrator', 'narration',
   'Through the bars you heard the sergeant say the keys go back to the armoury at dawn.');
 insert into association (identity_id, dimension_id, partition_id, brief, believer_id, single, valid, tx, source_seq)
   select iid('iron key'), did('space'), pid('space','armoury'), 'keys go back to the armoury', iid('Ash'), true, from_now(), from_seq(), cur_seq();
-insert into knowledge (actor_id, association_id, learned_tick, learned_seq, how)
-  select iid('Ash'), id, now_tick(), cur_seq(), 'told' from fact
+insert into knowledge (actor_id, association_id, learned_beat, learned_seq, how)
+  select iid('Ash'), id, now_beat(), cur_seq(), 'told' from fact
   where identity_id = iid('Jan') and dimension_id = did('member of Harbour Watch');
 
 create view belief as   -- per actor: own beliefs override known truths about the same identity and dimension
@@ -193,7 +206,7 @@ create view belief as   -- per actor: own beliefs override known truths about th
 select i.name as about, d.name as dimension, p.name as partition, b.brief
 from belief b join identity i on i.id = b.identity_id join dimension d on d.id = b.dimension_id
 left join partition p on p.id = b.partition_id
-where b.actor_id = iid('Ash') and b.valid @> now_tick();
+where b.actor_id = iid('Ash') and b.valid @> now_beat();
 
 -- ===========================================================================
 -- Q7. Retcon: the referee rules that Jan was in the yard from the start, not the guardroom.
@@ -201,19 +214,19 @@ where b.actor_id = iid('Ash') and b.valid @> now_tick();
 -- ===========================================================================
 \echo '--- Q7 retcon, then the world now and as recorded before the retcon'
 begin;
-insert into event (game_tick, role, kind, body) values (now_tick(), 'referee', 'retcon',
+insert into event (beat, role, kind, body) values (now_beat(), 'referee', 'retcon',
   'Out of character: Jan was posted in the yard all night; the guardroom line was a slip.');
 update association set tx = int8range(lower(tx), cur_seq())
   where identity_id = iid('Jan') and dimension_id = did('space') and upper_inf(tx);
 insert into association (identity_id, dimension_id, partition_id, brief, single, valid, tx, source_seq)
-  values (iid('Jan'), did('space'), pid('space','yard'), 'pacing by the gate', true, int8range(0, null), from_seq(), cur_seq());
+  values (iid('Jan'), did('space'), pid('space','yard'), 'pacing by the gate', true, int8range(1, null), from_seq(), cur_seq());
 commit;
 select 'now' as view, p.name from fact f join partition p on p.id = f.partition_id
-  where f.identity_id = iid('Jan') and f.dimension_id = did('space') and f.valid @> 0::bigint
+  where f.identity_id = iid('Jan') and f.dimension_id = did('space') and f.valid @> 1::bigint
 union all
 select 'as recorded at seq 2', p.name from association a join partition p on p.id = a.partition_id
   where a.identity_id = iid('Jan') and a.dimension_id = did('space') and a.believer_id is null
-    and a.valid @> 0::bigint and a.tx @> 2::bigint;
+    and a.valid @> 1::bigint and a.tx @> 2::bigint;
 
 -- ===========================================================================
 -- Q8. Zoom: what contains the cell, and everything inside the prison.
@@ -222,7 +235,7 @@ select 'as recorded at seq 2', p.name from association a join partition p on p.i
 select string_agg(a.name, ' > ' order by nlevel(a.path)) as containment
 from partition c join partition a on a.path @> c.path where c.id = pid('space','cell');
 select i.name, p.name as place from fact f join partition p on p.id = f.partition_id join identity i on i.id = f.identity_id
-where f.dimension_id = did('space') and f.valid @> now_tick()
+where f.dimension_id = did('space') and f.valid @> now_beat()
   and p.path <@ (select path from partition where id = pid('space','prison'));
 
 -- ===========================================================================
@@ -237,7 +250,49 @@ where to_tsvector('english', action) @@ websearch_to_tsquery('english', 'lock') 
 -- ===========================================================================
 \echo '--- Q10 members of the Harbour Watch; everything about Jan'
 select i.name, p.name as rank from fact f join identity i on i.id = f.identity_id join partition p on p.id = f.partition_id
-where f.dimension_id = did('member of Harbour Watch') and f.valid @> now_tick();
+where f.dimension_id = did('member of Harbour Watch') and f.valid @> now_beat();
 select d.name as dimension, coalesce(p.name, f.value::text) as at, f.brief
 from fact f join dimension d on d.id = f.dimension_id left join partition p on p.id = f.partition_id
-where f.identity_id = iid('Jan') and f.valid @> now_tick();
+where f.identity_id = iid('Jan') and f.valid @> now_beat();
+
+-- ===========================================================================
+-- Q11. Fuzzy time. Story order is always known; clock time only where something needs it.
+-- ===========================================================================
+\echo '--- Q11a possible in-world time of every beat (Ash shouted for an unknown while)'
+select n, s.mode, t.lo, t.hi, b.brief from beat b join stretch s on s.id = b.stretch_id join beat_time t using (n) order by n;
+
+-- The guard changes at 02:00 (tick 7200). Has it happened by now? Only if the earliest possible
+-- time is past it; not yet only if the latest is before it; otherwise the referee must pin.
+\echo '--- Q11b has the 02:00 guard change happened? before and after the referee pins the shouting'
+create view guard_change as
+  select case when t.lo >= 7200 then 'yes' when t.hi < 7200 then 'no' else 'undecided: referee must pin' end as answer
+  from beat_time t where t.n = now_beat();
+select * from guard_change;
+insert into event (beat, role, kind, body) values (now_beat(), 'referee', 'pin',
+  'Ash shouted until the bell struck the quarter: 00:15.');
+update beat set pin = 900 where n = 2;
+select * from guard_change;
+
+-- A fast-forward: Ash hides in the hay of the yard until dawn, five to seven hours.
+-- Night 1 ends and day 2 is named after the fact, as a time partition over beats.
+\echo '--- Q11c skip to morning, then free play again'
+begin;
+insert into event (beat, actor_id, role, kind, body) values (now_beat(), iid('Ash'), 'player', 'skip', 'I hide in the hay and wait for dawn.');
+insert into stretch (mode, brief, created_seq) values ('skip', 'hiding until dawn', cur_seq());
+select advance(3, 5 * 3600, 7 * 3600, 'grey light over the wall') as beat \gset
+update partition set span = int8range(1, now_beat()) where name = 'night 1';
+insert into partition (dimension_id, name, scale, span, path, created_seq)
+  values (did('time'), 'day 2', 4, int8range(now_beat(), null), 'x', cur_seq());
+update partition set path = ('p' || id)::ltree where name = 'day 2';
+insert into stretch (mode, brief, created_seq) values ('free', 'the morning', cur_seq());
+select advance(4, 0, null, 'carts rattle in through the gate') as beat \gset
+commit;
+select n, t.lo, t.hi, b.brief from beat b join beat_time t using (n) where n >= 5 order by n;
+select p.name, p.span from partition p where p.dimension_id = did('time') order by lower(p.span);
+
+-- A pin that contradicts what is known is rejected: dawn cannot be 01:00.
+\echo '--- Q11d inconsistent pin: dawn at 01:00 contradicts at least five hours of hiding'
+begin;
+update beat set pin = 3600 where n = 5;
+select n, lo, hi, consistent from beat_time where not consistent order by n;
+rollback;

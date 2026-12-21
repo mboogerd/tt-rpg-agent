@@ -6,7 +6,7 @@ Status: proposal. This describes *how* to store the world model of [target-spec.
 
 - **One PostgreSQL database**, one schema per campaign. Extensions: `btree_gist` (time-range constraints), `ltree` (containment trees), `pgvector` (similarity search over prose and rulings).
 - **Two kinds of record.** An append-only **event log** says *why* things changed (attempts, rulings, meta-moves, retcons, narration). **Bitemporal fact tables** (identities, dimensions, partitions, edges, associations) say *what* is true. Both are written in the same transaction, and every fact points at the event that created it.
-- **Time is the valid-time axis**, not a coordinate on each association. Every fact holds during a range of game ticks, and every fact is the record during a range of event numbers. Ordinary play closes the first range; only a retcon closes the second.
+- **Time has two axes.** *Story order* (beats) is always known; *clock time* (in-world seconds) is optional and may be fuzzy, exact only where play tracks it. Facts hold during a range of beats and are the record during a range of event numbers. Ordinary play closes the first range; only a retcon closes the second.
 - **Hard guardrails live in two places.** Universal ones (one place at a time, exclusive possession) are database constraints. Everything else becomes validator code that runs inside the turn's transaction before commit.
 - **Agents never write SQL.** They call tools (move, travel, attempt, meta-moves); a thin repository layer resolves names to ids, runs validators and writes.
 
@@ -24,10 +24,11 @@ These come from the roadmap (core loop, context builder, rulings, agentic simula
 | Q4 | Reject an illegal state | Hard guardrails | Exclusion constraint: same identity, same single-valued dimension, overlapping time |
 | Q5 | Where has this actor been? | Actor trace (§3.3), recaps | One identity's associations in space, ordered by valid range |
 | Q6 | What does this actor believe? | Agentic simulation (§4) | Own belief rows, else the true facts it knows about |
-| Q7 | What was true then, and what did we think was true before the retcon? | Referee, consistency checks | `valid @> tick` and `tx @> seq` |
+| Q7 | What was true then, and what did we think was true before the retcon? | Referee, consistency checks | `valid @> beat` and `tx @> seq` |
 | Q8 | Zoom out and in | Context builder | `ltree` ancestors (`@>`) and descendants (`<@`) |
 | Q9 | Have we ruled on something like this before? | Referee (case law) | Full text plus vector similarity over the bare action, and tags |
 | Q10 | Walk a dimension, or gather an identity | §7.2 "two readings" | Filter by dimension, or by identity |
+| Q11 | What time is it, and has X happened yet? | Clocks, schedules, rest | Bounds per beat from durations and pins; "undecided" asks the referee to pin |
 
 Further questions that need no new structure: what happened here recently (events by `place_id`), which dimensions and archetypes are used most (event log, for promotion up the ladder), where partitions in two dimensions disagree (join one identity's associations across dimensions; mismatches are story hooks).
 
@@ -38,6 +39,7 @@ Further questions that need no new structure: what happened here recently (event
 | Identity | `identity` | Name, kind, archetype it crystallised from, rung, brief |
 | Dimension | `dimension` | Shape (`null` while still at rung 0), cardinality `one`/`many`, `induced_by` an identity |
 | Partition | `partition` | `parent_id` plus a materialised `ltree` path; `scale` on the log ladder; `ord` for ordered shapes; `span` for time partitions |
+| Time | `beat`, `stretch`, `clock`, view `beat_time` | Story order, modes of play, "now", and fuzzy clock time (§4) |
 | Adjacency | `edge` | Between any two partitions, any level; `via_id` is the door, road or bridge; traversal cost in ticks |
 | Association | `association` | One identity in one partition (or with one numeric value) of one dimension, with a brief |
 | Perspective | `association.believer_id`, `knowledge` | See §6 |
@@ -48,17 +50,34 @@ Further questions that need no new structure: what happened here recently (event
 Three modelling choices go slightly beyond the spec and are worth agreeing on:
 
 1. **An association names one dimension.** The spec allows one association across several dimensions (*cell door* × space:{cell, corridor} × door-state:locked). In storage that becomes an edge between cell and corridor running *via* the door, plus one door-state association. A statement that really spans dimensions is several rows sharing a brief. This keeps indexes and constraints simple.
-2. **Time is not stored as a partition on each association.** It is the valid range of every row. Named time partitions ("night 1", "the third dynasty") still exist, with a `span` of ticks, so "what happened during night 1" is a range overlap.
+2. **Time is not stored as a partition on each association.** It is the valid range of every row, measured in beats. Named time partitions ("night 1", "the third dynasty") still exist, with a `span` of beats, and can be named after the fact, so "what happened during night 1" is a range overlap.
 3. **Carried things have no place of their own.** The iron key is *held by* Jan; where it is in space follows from where Jan is. Dropping it ends the *held by* row and starts a space row. This stops the two from drifting apart.
 
 Partitions can be reified as identities (`partition.identity_id`) when they need to carry associations of their own, for example a room that is *flooded*. Associations can likewise get an identity row, with the same id, when something needs to be said about them (a source, a ruling).
 
 ## 4. Time
 
-- **Ticks.** Game time is a 64-bit count of in-world seconds. That covers the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³).
-- **"Now" is a cursor**, a row in `clock`. This answers the first open question of spec §7.6. Later, a split party could get one cursor per group, merged when they meet again.
-- **Two ranges per fact.** `valid` is when it holds in the world. `tx` is between which events this row was the record.
-- **Ordinary play** closes a `valid` range and opens a new row: Ash was in the cell `[0, 360)`, then in the corridor `[360, ∞)`. An open-ended range means "until further notice", so closing it is not a revision of history.
+Play does not always say how much time passes. A conversation can run for "a while"; then a subsystem such as combat counts every six seconds; then the party sleeps until morning. Time is discovered bottom-up like any other dimension, so storage separates two things.
+
+**Story order is always known.** Every in-world moment is a **beat**, numbered in order. Facts are valid over ranges of beats: Ash was in the cell during beats `[1, 4)` and in the corridor from beat 4. This is what consistency needs (one place at a time, before and after), and it never depends on knowing the hour. **"Now" is a cursor on beats** (`clock`), which answers the first open question of spec §7.6.
+
+**Clock time is optional and can be fuzzy.** Each beat records how many in-world seconds passed since the previous beat as a minimum and maximum (the maximum may be unknown), and may be **pinned** to an exact tick. Beats are grouped into **stretches**, each with a mode:
+
+| Mode | Example | Duration of a beat |
+|---|---|---|
+| free | conversation, roleplay | at least 0, maximum unknown |
+| governed | combat in rounds, a dungeon crawl in 10-minute turns | exact, set by the subsystem and the costs of rulings |
+| skip | "we sleep until morning", travel montage | one beat with a coarse range (5–7 hours); its costs are applied at once |
+
+The view `beat_time` derives, for every beat, the earliest and latest tick it can be, by propagating pins forwards and backwards through the durations. This is a *simple temporal network* on a chain: cheap to compute and to check.
+
+**Clock time ossifies on demand.** When something depends on the clock ("has the 02:00 guard change happened?") the answer is *yes* if the earliest possible time is past it, *no* if the latest is before it, and otherwise *undecided*: the referee pins a beat ("Ash shouted until the bell struck the quarter"), and the answer follows. A pin must keep every beat's range non-empty; one that does not (dawn at 01:00 after at least five hours of hiding) is rejected, or handled as a retcon. Q11 in the example walks through all of this.
+
+Ticks are 64-bit in-world seconds, enough for the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³). A split party could later get a cursor per group, with story order becoming a partial order until they meet again; flashbacks could insert beats between existing ones.
+
+**Two ranges per fact.** `valid` is the beats during which it holds in the world. `tx` is between which events this row was the record.
+
+- **Ordinary play** closes a `valid` range and opens a new row. An open-ended range means "until further notice", so closing it is not a revision of history.
 - **A retcon** is the only thing that closes a `tx` range: the old row stays, marked as superseded at the retcon's event, and a corrected row is added. So the system can always say both "Jan was in the yard all night" and "until event 7 we had him in the guardroom". The retcon itself is an out-of-character event by the referee, as agreed.
 
 ## 5. Writing: one turn, one transaction
@@ -67,7 +86,7 @@ A tool call (move, travel, attempt, meta-move) does this, in one database transa
 
 1. Load the slice of state the tool needs (Q1, Q2 shape queries).
 2. Append the events: the player's attempt, the referee's ruling, the resulting state changes.
-3. Close and open fact rows. Advance the clock by the cost.
+3. Close and open fact rows. Advance to a new beat, with the cost as its duration where time is tracked.
 4. Run the validators for the rules that cover the touched dimensions. The universal ones are already enforced by the database (the exclusion constraint is deferred to commit, so intermediate steps may briefly overlap).
 5. Commit, or roll back and return the violation to the referee, who turns it into a ruling and the narrator into story.
 
@@ -120,4 +139,4 @@ The repository layer hides SQL behind tool-shaped functions, so swapping or addi
 1. Pick the language of the agent loop; write the repository layer with the five tools of the prison test (look, move, travel, attempt, meta-move) on top of this schema.
 2. Run `db/examples/prison.sql` in CI against a pgvector Postgres image.
 3. Implement the rule templates (cardinality, movement along adjacency, ordered transition with condition, cost, exclusive possession) as validators, and one agent-written custom rule end to end.
-4. Decide the open points: one dimension per association and carried things without a place (§3, points 1 and 3), "now" as a cursor (§4). If agreed, fold them into the spec.
+4. Decide the open points: one dimension per association and carried things without a place (§3, points 1 and 3), beats plus fuzzy clock time with "now" as a cursor on beats (§4). If agreed, fold them into the spec.
