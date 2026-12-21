@@ -9,7 +9,8 @@ create function iid(n text) returns bigint language sql stable as $$ select id f
 create function did(n text) returns bigint language sql stable as $$ select id from dimension where name = n $$;
 create function pid(d text, n text) returns bigint language sql stable as
   $$ select p.id from partition p join dimension d on d.id = p.dimension_id where d.name = $1 and p.name = $2 $$;
-create function now_beat() returns bigint language sql stable as $$ select beat from clock where name = 'world' $$;
+create function now_beat() returns bigint language sql stable as   -- now, on the players' timeline
+  $$ select c.beat from clock c join timeline t on t.id = c.timeline_id where t.name = 'party' $$;
 create function cur_seq() returns bigint language sql stable as $$ select max(seq) from event $$;
 -- "from now on" and "the record from this event on"
 create function from_now() returns int8range language sql stable as $$ select int8range(now_beat(), null) $$;
@@ -20,10 +21,10 @@ create function from_seq() returns int8range language sql stable as $$ select in
 -- ===========================================================================
 insert into event (beat, role, kind, body) values (1, 'meta', 'seed', 'The prison dungeon.');
 -- The game opens in free play. The first beat is pinned: around midnight of night 1.
-insert into stretch (mode, brief, created_seq) values ('free', 'Ash comes to in the cell', 1);
+insert into timeline (name, brief, created_seq) values ('party', 'Ash, the player character', 1);
+insert into stretch (timeline_id, mode, brief, created_seq) values (1, 'free', 'Ash comes to in the cell', 1);
 select advance(1, 0, null, 'Ash wakes; the harbour bell has just struck midnight') as beat \gset
 update beat set pin = 0 where n = 1;
-insert into clock values ('world', 1);
 
 insert into identity (name, kind, archetype, created_seq) values
   ('Ash', 'actor', null, 1), ('Jan', 'actor', 'guard', 1),
@@ -76,7 +77,7 @@ insert into association (identity_id, dimension_id, partition_id, value, brief, 
   (iid('iron key'), did('held by'), pid('held by','Jan'), null, 'on a ring at his belt', true, from_now(), from_seq(), 1),
   (iid('cell door'), did('door state'), pid('door state','locked'), null, 'rusted, but the lock is new', true, from_now(), from_seq(), 1),
   (iid('gate'), did('door state'), pid('door state','locked'), null, 'iron, bolted from outside', true, from_now(), from_seq(), 1),
-  (iid('Harbour Watch'), did('alert'), null, 0, 'the night watch is bored', true, from_now(), from_seq(), 1);
+  (iid('Harbour Watch'), did('alert'), null, numrange(0, 0, '[]'), 'the night watch is bored', true, from_now(), from_seq(), 1);
 -- Note: the armoury door has no door-state yet. It is still at rung 0 (a brief, §7.5).
 update identity set brief = 'a heavy door at the far end of the guardroom' where name = 'armoury door';
 
@@ -142,13 +143,13 @@ insert into event (beat, role, kind, caused_by, payload)
 insert into ruling (seq, attempt_seq, action, difficulty, outcome, cost, rationale, tags)
   values (cur_seq(), cur_seq() - 1, 'pick a simple lock with an improvised tool', 3, 'success_with_cost',
           '{"ticks": 300, "alert": 1}', 'new lock, poor tool: slow and noisy', '{lock,improvised-tool,noise}');
-insert into stretch (mode, unit_ticks, brief, created_seq) values ('governed', 60, 'the escape, in one-minute turns', cur_seq());
+insert into stretch (timeline_id, mode, unit_ticks, brief, created_seq) values (1, 'governed', 60, 'the escape, in one-minute turns', cur_seq());
 -- the cost: five minutes pass, the watch stirs
 select advance(2, 300, 300, 'the lock gives with a screech') as beat \gset
 update association set valid = int8range(lower(valid), now_beat())
   where identity_id = iid('Harbour Watch') and dimension_id = did('alert') and upper_inf(valid) and upper_inf(tx);
 insert into association (identity_id, dimension_id, value, brief, single, valid, tx, source_seq)
-  values (iid('Harbour Watch'), did('alert'), 1, 'someone heard scraping metal', true, from_now(), from_seq(), cur_seq());
+  values (iid('Harbour Watch'), did('alert'), numrange(1, 1, '[]'), 'someone heard scraping metal', true, from_now(), from_seq(), cur_seq());
 -- the door is now closed, not locked
 update association set valid = int8range(lower(valid), now_beat())
   where identity_id = iid('cell door') and dimension_id = did('door state') and upper_inf(valid) and upper_inf(tx);
@@ -278,13 +279,13 @@ select * from guard_change;
 \echo '--- Q11c skip to morning, then free play again'
 begin;
 insert into event (beat, actor_id, role, kind, body) values (now_beat(), iid('Ash'), 'player', 'skip', 'I hide in the hay and wait for dawn.');
-insert into stretch (mode, brief, created_seq) values ('skip', 'hiding until dawn', cur_seq());
+insert into stretch (timeline_id, mode, brief, created_seq) values (1, 'skip', 'hiding until dawn', cur_seq());
 select advance(3, 5 * 3600, 7 * 3600, 'grey light over the wall') as beat \gset
 update partition set span = int8range(1, now_beat()) where name = 'night 1';
 insert into partition (dimension_id, name, scale, span, path, created_seq)
   values (did('time'), 'day 2', 4, int8range(now_beat(), null), 'x', cur_seq());
 update partition set path = ('p' || id)::ltree where name = 'day 2';
-insert into stretch (mode, brief, created_seq) values ('free', 'the morning', cur_seq());
+insert into stretch (timeline_id, mode, brief, created_seq) values (1, 'free', 'the morning', cur_seq());
 select advance(4, 0, null, 'carts rattle in through the gate') as beat \gset
 commit;
 select n, t.lo, t.hi, b.brief from beat b join beat_time t using (n) where n >= 5 order by n;
@@ -296,3 +297,43 @@ begin;
 update beat set pin = 3600 where n = 5;
 select n, lo, hi, consistent from beat_time where not consistent order by n;
 rollback;
+
+-- ===========================================================================
+-- Q12. Parallel timelines. Jan's night runs on its own timeline, unordered with Ash's
+-- until something links them.
+-- ===========================================================================
+\echo '--- Q12a Jan nods off on his own timeline: is that before or after the lock screeched (beat 3)?'
+insert into timeline (name, brief, created_seq) values ('Jan', 'Jan''s night, as an NPC agent plays it', cur_seq());
+insert into stretch (timeline_id, mode, brief, created_seq) values (2, 'free', 'Jan on watch', cur_seq());
+select advance(5, 0, null, 'Jan sits down on a crate by the gate') as jan1 \gset
+select advance(5, 0, null, 'Jan nods off') as jan2 \gset
+select order_of(:jan2, 3) as jan_nods_off_vs_lock, (select lo from beat_time where n = :jan2) as lo, (select hi from beat_time where n = :jan2) as hi;
+
+\echo '--- Q12b the narrator says "Jan was already snoring when the lock screeched": now it is ordered and bounded'
+insert into event (beat, role, kind, body) values (now_beat(), 'narrator', 'narration',
+  'Out in the yard, Jan was already snoring when the lock screeched.');
+insert into beat_link (before, after, quote, source_seq) values (:jan2, 3, 'already snoring when the lock screeched', cur_seq());
+select order_of(:jan2, 3) as jan_nods_off_vs_lock, order_of(:jan1, 5) as jan_sits_vs_dawn, order_of(:jan2, 2) as jan_vs_shouting;
+select n, lo, hi from beat_time where n in (:jan1, :jan2);
+
+-- ===========================================================================
+-- Q13. No stronger than the words. "A few guards" is two to four; only a new source narrows it.
+-- ===========================================================================
+\echo '--- Q13 a vague headcount, a refinement that is allowed, and one that is not'
+insert into dimension (name, shape, cardinality, strength, created_seq)
+  values ('headcount', 'numeric', 'one', '{"identity": "nominal", "order": "total", "distance": "exact", "origin": "anchored"}', cur_seq());
+insert into event (beat, role, kind, body) values (now_beat(), 'narrator', 'narration', 'A few guards of the Watch stand at the gate.');
+insert into association (identity_id, dimension_id, value, quote, single, valid, tx, source_seq)
+  values (iid('Harbour Watch'), did('headcount'), numrange(2, 4, '[]'), 'a few guards', true, from_now(), from_seq(), cur_seq());
+select value, quote from fact where dimension_id = did('headcount');
+-- Ash counts them: the narrator says it, which is the new source.
+select id as vague_id from fact where dimension_id = did('headcount') \gset
+select refines(:vague_id, null, numrange(4, 4, '[]')) as "four is a refinement", refines(:vague_id, null, numrange(6, 6, '[]')) as "six is a refinement";
+begin;
+insert into event (beat, role, kind, body) values (now_beat(), 'narrator', 'refine', 'You count them: four.');
+update association set tx = int8range(lower(tx), cur_seq()) where id = :vague_id;
+insert into association (identity_id, dimension_id, value, quote, single, valid, tx, source_seq)
+  select identity_id, dimension_id, numrange(4, 4, '[]'), 'You count them: four.', true, valid, from_seq(), cur_seq()
+  from association where id = :vague_id;
+commit;
+select value, quote from fact where dimension_id = did('headcount');

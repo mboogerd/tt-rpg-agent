@@ -6,7 +6,8 @@ Status: proposal. This describes *how* to build what [target-spec.md](target-spe
 
 - **One PostgreSQL database**, one schema per campaign. Extensions: `btree_gist` (time-range constraints), `ltree` (containment trees), `pgvector` (similarity search over prose and rulings).
 - **Two kinds of record.** An append-only **event log** says *why* things changed (attempts, rulings, meta-moves, retcons, narration). **Bitemporal fact tables** (identities, dimensions, partitions, edges, associations) say *what* is true. Both are written in the same transaction, and every fact points at the event that created it.
-- **Time has two axes.** *Story order* (beats) is always known; *clock time* (in-world seconds) is optional and may be fuzzy, exact only where play tracks it. Facts hold during a range of beats and are the record during a range of event numbers. Ordinary play closes the first range; only a retcon closes the second.
+- **Time has two axes.** *Story order* (beats) is total along each actor's timeline and partial across timelines; *clock time* (in-world seconds) is optional and may be fuzzy, exact only where play tracks it. Facts hold during a range of beats and are the record during a range of event numbers. Ordinary play closes the first range; only a retcon closes the second.
+- **Values are what is possible, with their words.** A value is a partition (possibly a coarse one) or a range, and every fact quotes the words it rests on; it only gets sharper through a new source (spec §7.2).
 - **Hard guardrails live in two places.** Universal ones (one place at a time, exclusive possession) are database constraints. Everything else becomes validator code that runs inside the turn's transaction before commit.
 - **Agents never write SQL.** They call tools (move, travel, attempt, meta-moves); a thin repository layer resolves names to ids, runs validators and writes.
 
@@ -29,6 +30,8 @@ These come from the roadmap (core loop, context builder, rulings, agentic simula
 | Q9 | Have we ruled on something like this before? | Referee (case law) | Full text plus vector similarity over the bare action, and tags |
 | Q10 | Walk a dimension, or gather an identity | §7.2 "two readings" | Filter by dimension, or by identity |
 | Q11 | What time is it, and has X happened yet? | Clocks, schedules, rest | Bounds per beat from durations and pins; "undecided" asks the referee to pin |
+| Q12 | Did this happen before that, across actors? | NPC agents, parallel play, meetings | `order_of()`: before, after, same or unordered, via timeline steps and links |
+| Q13 | Is this a refinement or a retcon? | Crystallisation, narration | `refines()`: the new value lies inside the old one |
 
 Further questions that need no new structure: what happened here recently (events by `place_id`), which dimensions and archetypes are used most (event log, for promotion up the ladder), where partitions in two dimensions disagree (join one identity's associations across dimensions; mismatches are story hooks).
 
@@ -37,11 +40,11 @@ Further questions that need no new structure: what happened here recently (event
 | Spec concept | Table | Notes |
 |---|---|---|
 | Identity | `identity` | Name, kind, archetype it crystallised from, rung, brief |
-| Dimension | `dimension` | Shape (`null` while still at rung 0), cardinality `one`/`many`, `induced_by` an identity |
+| Dimension | `dimension` | Shape (`null` while still at rung 0), `strength` on the axes of spec §7.2, cardinality `one`/`many`, `induced_by` an identity |
 | Partition | `partition` | `parent_id` plus a materialised `ltree` path; `scale` on the log ladder; `ord` for ordered shapes; `span` for time partitions |
-| Time | `beat`, `stretch`, `clock`, view `beat_time` | Story order, modes of play, "now", and fuzzy clock time (§4) |
+| Time | `timeline`, `beat`, `beat_link`, `stretch`, `clock`, view `beat_time` | Partial story order, modes of play, "now" per timeline, and fuzzy clock time (§4) |
 | Adjacency | `edge` | Between any two partitions, any level; `via_id` is the door, road or bridge; traversal cost in ticks |
-| Association | `association` | One identity in one partition (or with one numeric value) of one dimension, with a brief |
+| Association | `association` | One identity in one partition (or with a range of numeric values) of one dimension, with a brief and the quote it rests on |
 | Perspective | `association.believer_id`, `knowledge` | See §6 |
 | Constraint | `rule` | Template name and parameters, or a reference to agent-written code; proposed, locked or retired |
 | Rulings log | `ruling` | Bare action, difficulty, outcome (success, success with cost, failure with twist, failure), cost, tags, embedding |
@@ -53,13 +56,17 @@ Three modelling choices go slightly beyond the spec and are worth agreeing on:
 2. **Time is not stored as a partition on each association.** It is the valid range of every row, measured in beats. Named time partitions ("night 1", "the third dynasty") still exist, with a `span` of beats, and can be named after the fact, so "what happened during night 1" is a range overlap.
 3. **Carried things have no place of their own.** The iron key is *held by* Jan; where it is in space follows from where Jan is. Dropping it ends the *held by* row and starts a space row. This stops the two from drifting apart.
 
+**Strength and the words principle (spec §7.2).** Values are stored as what is possible: "somewhere in the prison" is an association with the *prison* partition, not a room, and "a few guards" is the range 2–4 (`numrange`). Every fact keeps the `quote` it rests on and the event it came from. Making a value sharper is a **refinement**: the vague row's `tx` is closed and a sharper row is recorded, citing the later event that said so (the narrator's "you count four", a ruling, a governed rule). `refines()` checks that the new value lies inside the old one (a partition inside the old partition, a range inside the old range); anything else is a retcon. Three further checks live outside the database: the extractor that turns words into facts writes the weakest reading the words entail, a judge agent tests that adversarially ("is there a reasonable reading that fits a weaker value?"), and inferred facts take, per axis, the strength of their weakest premise.
+
 Partitions can be reified as identities (`partition.identity_id`) when they need to carry associations of their own, for example a room that is *flooded*. Associations can likewise get an identity row, with the same id, when something needs to be said about them (a source, a ruling).
 
 ## 4. Time
 
 Play does not always say how much time passes. A conversation can run for "a while"; then a subsystem such as combat counts every six seconds; then the party sleeps until morning. Time is discovered bottom-up like any other dimension, so storage separates two things.
 
-**Story order is always known.** Every in-world moment is a **beat**, numbered in order. Facts are valid over ranges of beats: Ash was in the cell during beats `[1, 4)` and in the corridor from beat 4. This is what consistency needs (one place at a time, before and after), and it never depends on knowing the hour. **"Now" is a cursor on beats** (`clock`), which answers the first open question of spec §7.6.
+**Story order is a partial order.** Every in-world moment is a **beat** on a **timeline**: the sequence of one actor, or of a group playing together. Along a timeline beats are totally ordered. Across timelines they are unordered until a **link** says otherwise ("Jan was already snoring when the lock screeched"), which also may carry a gap. A meeting, a sound both hear, or an imposed turn order are all links. `order_of(a, b)` answers before, after, same or unordered.
+
+Beats also get a global number in creation order. That number is one linear extension of the partial order, used for storage and for the `valid` ranges of facts: Ash was in the cell during beats `[1, 4)` and in the corridor from beat 4. Because an identity is on one timeline at a time, its own ranges compare correctly, which is all "one place at a time" needs. Comparisons *across* timelines always go through `order_of`, never through the numbers. **"Now" is a cursor per timeline** (`clock`).
 
 **Clock time is optional and can be fuzzy.** Each beat records how many in-world seconds passed since the previous beat as a minimum and maximum (the maximum may be unknown), and may be **pinned** to an exact tick. Beats are grouped into **stretches**, each with a mode:
 
@@ -69,11 +76,11 @@ Play does not always say how much time passes. A conversation can run for "a whi
 | governed | combat in rounds, a dungeon crawl in 10-minute turns | exact, set by the subsystem and the costs of rulings |
 | skip | "we sleep until morning", travel montage | one beat with a coarse range (5–7 hours); its costs are applied at once |
 
-The view `beat_time` derives, for every beat, the earliest and latest tick it can be, by propagating pins forwards and backwards through the durations. This is a *simple temporal network* on a chain: cheap to compute and to check.
+The view `beat_time` derives, for every beat, the earliest and latest tick it can be, by propagating pins forwards and backwards through durations and links. This is a *simple temporal network*; the propagation is Bellman-Ford style, cheap at our sizes. A link gives unpinned timelines bounds too: once Jan's nodding off is linked before the lock screeching, it can be no later than 00:20.
 
-**Clock time ossifies on demand.** When something depends on the clock ("has the 02:00 guard change happened?") the answer is *yes* if the earliest possible time is past it, *no* if the latest is before it, and otherwise *undecided*: the referee pins a beat ("Ash shouted until the bell struck the quarter"), and the answer follows. A pin must keep every beat's range non-empty; one that does not (dawn at 01:00 after at least five hours of hiding) is rejected, or handled as a retcon. Q11 in the example walks through all of this.
+**Clock time ossifies on demand.** When something depends on the clock ("has the 02:00 guard change happened?") the answer is *yes* if the earliest possible time is past it, *no* if the latest is before it, and otherwise *undecided*: the referee pins a beat ("Ash shouted until the bell struck the quarter"), and the answer follows. A pin must keep every beat's range non-empty; one that does not (dawn at 01:00 after at least five hours of hiding) is rejected, or handled as a retcon. Q11 and Q12 in the example walk through all of this.
 
-Ticks are 64-bit in-world seconds, enough for the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³). A split party could later get a cursor per group, with story order becoming a partial order until they meet again; flashbacks could insert beats between existing ones.
+Ticks are 64-bit in-world seconds, enough for the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³). A split party simply gets a timeline per group; flashbacks are beats linked before existing ones.
 
 **Two ranges per fact.** `valid` is the beats during which it holds in the world. `tx` is between which events this row was the record.
 
@@ -213,4 +220,5 @@ To fit the turn loop, the scene briefing is tailored once, when the scene change
 2. Run `db/examples/prison.sql` in CI against a pgvector Postgres image.
 3. Implement the rule templates (cardinality, movement along adjacency, ordered transition with condition, cost, exclusive possession) as validators, and one agent-written custom rule end to end.
 4. Build the context builder's structural and semantic retrievers and the template layouts for narrator and referee first; add the explorer and tailoring once the prison test runs.
-5. Decide the open points: one dimension per association and carried things without a place (§3, points 1 and 3), beats plus fuzzy clock time with "now" as a cursor on beats (§4). If agreed, fold them into the spec.
+5. Build the extractor (words to weakest facts) and its adversarial judge, and test them on narration with vague quantities, places and times.
+6. Decide the remaining open points: one dimension per association and carried things without a place (§3, points 1 and 3). If agreed, fold them into the spec. (Strength, the words principle and partial-order time are in spec §7.2.)

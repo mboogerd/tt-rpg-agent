@@ -3,7 +3,8 @@
 --
 -- One campaign = one Postgres schema. Forking a campaign = copying the schema.
 -- Time has two axes (docs/technical-design.md §4):
---   beats : story order, always known. Every in-world moment is a beat.
+--   beats : story order. Every in-world moment is a beat. Total per timeline,
+--           partial across timelines.
 --   ticks : in-world seconds, optional and possibly fuzzy. Each beat has a
 --           range of possible ticks, exact only where play tracks time.
 -- Every fact carries two ranges:
@@ -38,14 +39,25 @@ create index event_kind on event (kind, seq);
 create index event_place on event (place_id, seq);
 
 -- ---------------------------------------------------------------------------
--- Time. Beats are ordered; how much in-world time passes between them may be unknown.
+-- Time (spec §7.2: time is a partial order; clocks are optional).
+-- Beats on one timeline are totally ordered. Across timelines they are ordered only
+-- through beat_link. How much in-world time passes between beats may be unknown.
 -- ---------------------------------------------------------------------------
--- A stretch is a run of beats under one regime:
+-- A timeline is the sequence of beats of one actor, or of a group playing together.
+create table timeline (
+  id          bigint generated always as identity primary key,
+  name        text not null unique,
+  brief       text,
+  created_seq bigint not null references event(seq)
+);
+
+-- A stretch is a run of beats on one timeline under one regime:
 --   free     : conversational play, time not tracked (beats have no fixed duration)
 --   governed : a subsystem counts time exactly (combat rounds, exploration turns)
 --   skip     : a fast-forward ("we sleep until morning"), one beat with a coarse duration
 create table stretch (
   id          bigint generated always as identity primary key,
+  timeline_id bigint not null references timeline(id),
   mode        text not null check (mode in ('free','governed','skip')),
   unit_ticks  bigint,                      -- governed: length of one round or turn
   rule_id     bigint,                      -- governed: the subsystem (rule) that runs it
@@ -54,54 +66,98 @@ create table stretch (
 );
 
 create table beat (
-  n           bigint primary key,          -- story order
+  n           bigint primary key,          -- creation order: one linear extension of the partial order,
+                                           -- used for storage and ranges; compare across timelines with order_of()
+  timeline_id bigint not null references timeline(id),
+  prev        bigint references beat(n),   -- previous beat on the same timeline
   stretch_id  bigint not null references stretch(id),
-  dur_min     bigint not null default 0,   -- in-world seconds since the previous beat: at least
+  dur_min     bigint not null default 0,   -- in-world seconds since prev: at least
   dur_max     bigint,                      -- ... at most; null = unknown
-  pin         bigint,                      -- exact tick, once the referee has fixed it
+  pin         bigint,                      -- exact tick, once fixed by a ruling or narration
   brief       text,
   created_seq bigint not null references event(seq),
   check (dur_max is null or dur_max >= dur_min)
 );
 
--- "Now" is a cursor on story order (spec §7.6, first open question).
-create table clock (
-  name text primary key default 'world',
-  beat bigint not null references beat(n)
+-- Order across timelines: "before happened no later than after", with an optional gap.
+create table beat_link (
+  before      bigint not null references beat(n),
+  after       bigint not null references beat(n),
+  gap_min     bigint not null default 0,
+  gap_max     bigint,
+  quote       text,                        -- the words that established it
+  source_seq  bigint not null references event(seq),
+  primary key (before, after),
+  check (gap_max is null or gap_max >= gap_min)
 );
 
--- Move the story on by one beat: dur_min/dur_max seconds since the previous beat.
+-- "Now" is a cursor per timeline.
+create table clock (
+  timeline_id bigint primary key references timeline(id),
+  beat        bigint not null references beat(n)
+);
+
+-- All order constraints as edges: steps along a timeline, plus links across them.
+create view beat_edge as
+  select prev as a, n as b, dur_min as gap_min, dur_max as gap_max from beat where prev is not null
+  union all
+  select before, after, gap_min, gap_max from beat_link;
+
+-- Move a timeline on by one beat: dur_min/dur_max seconds since its previous beat.
 create function advance(p_stretch bigint, p_min bigint, p_max bigint, p_brief text) returns bigint
-language sql as $$
-  insert into beat (n, stretch_id, dur_min, dur_max, brief, created_seq)
-    select coalesce(max(n), 0) + 1, p_stretch, p_min, p_max, p_brief, (select max(seq) from event) from beat;
-  update clock set beat = (select max(n) from beat) where name = 'world';
-  select max(n) from beat;
+language plpgsql as $$
+declare t bigint; p bigint; nn bigint;
+begin
+  select timeline_id into t from stretch where id = p_stretch;
+  select c.beat into p from clock c where c.timeline_id = t;
+  select coalesce(max(n), 0) + 1 into nn from beat;
+  insert into beat (n, timeline_id, prev, stretch_id, dur_min, dur_max, brief, created_seq)
+    values (nn, t, p, p_stretch, p_min, p_max, p_brief, (select max(seq) from event));
+  insert into clock values (t, nn) on conflict (timeline_id) do update set beat = excluded.beat;
+  return nn;
+end $$;
+
+-- 'before', 'after', 'same' or 'unordered'.
+create function order_of(x bigint, y bigint) returns text language sql stable as $$
+  with recursive fwd(n) as (select x union select e.b from beat_edge e join fwd on e.a = fwd.n),
+                 bwd(n) as (select x union select e.a from beat_edge e join bwd on e.b = bwd.n)
+  select case when x = y then 'same'
+              when exists (select 1 from fwd where n = y) then 'before'
+              when exists (select 1 from bwd where n = y) then 'after'
+              else 'unordered' end
 $$;
 
--- Possible in-world time of every beat: a simple temporal network over a chain.
--- Each pin bounds every other beat, forwards with the sums of durations and
--- backwards likewise. lo/hi are null where nothing bounds them. lo > hi means
--- the pins and durations contradict each other: a validator must reject that.
-create view beat_time as
-with c as (
-  select n, pin,
-         sum(dur_min) over w as cmin,
-         sum(coalesce(dur_max, 1e15)::numeric) over w as cmax   -- 1e15 stands for "unbounded"
-  from beat window w as (order by n)
-),
-b as (
-  select x.n,
-    max(case when a.n <= x.n then a.pin + (x.cmin - a.cmin) else a.pin - (a.cmax - x.cmax) end) as lo,
-    min(case when a.n <= x.n then a.pin + (x.cmax - a.cmax) else a.pin - (a.cmin - x.cmin) end) as hi
-  from c x left join c a on a.pin is not null
-  group by x.n
-)
-select n,
-       case when lo > -1e14 then lo::bigint end as lo,
-       case when hi <  1e14 then hi::bigint end as hi,
-       coalesce(lo <= hi, true) as consistent
-from b;
+-- Possible in-world time of every beat: bounds propagation over a simple temporal
+-- network (pins are anchors, edges carry min/max gaps), Bellman-Ford style.
+-- lo/hi are null where nothing bounds them. consistent = false means the pins and
+-- gaps contradict each other: a validator must reject the change, or it is a retcon.
+create function beat_bounds() returns table (n bigint, lo bigint, hi bigint, consistent boolean)
+language plpgsql as $$
+declare changed bigint; c bigint; i int := 0; lim int;
+begin
+  if to_regclass('pg_temp._bb') is not null then drop table pg_temp._bb; end if;
+  create temp table _bb as select b.n, b.pin::numeric as lo, b.pin::numeric as hi from beat b;
+  select count(*) + 1 into lim from beat;
+  loop
+    changed := 0; i := i + 1;
+    update _bb v set lo = x.v from (select e.b k, max(u.lo + e.gap_min) v from beat_edge e join _bb u on u.n = e.a
+      where u.lo is not null group by e.b) x where x.k = v.n and (v.lo is null or x.v > v.lo);
+    get diagnostics c = row_count; changed := changed + c;
+    update _bb v set hi = x.v from (select e.b k, min(u.hi + e.gap_max) v from beat_edge e join _bb u on u.n = e.a
+      where u.hi is not null and e.gap_max is not null group by e.b) x where x.k = v.n and (v.hi is null or x.v < v.hi);
+    get diagnostics c = row_count; changed := changed + c;
+    update _bb v set lo = x.v from (select e.a k, max(u.lo - e.gap_max) v from beat_edge e join _bb u on u.n = e.b
+      where u.lo is not null and e.gap_max is not null group by e.a) x where x.k = v.n and (v.lo is null or x.v > v.lo);
+    get diagnostics c = row_count; changed := changed + c;
+    update _bb v set hi = x.v from (select e.a k, min(u.hi - e.gap_min) v from beat_edge e join _bb u on u.n = e.b
+      where u.hi is not null group by e.a) x where x.k = v.n and (v.hi is null or x.v < v.hi);
+    get diagnostics c = row_count; changed := changed + c;
+    exit when changed = 0 or i > lim;
+  end loop;
+  return query select b.n, b.lo::bigint, b.hi::bigint,
+    (i <= lim) and (b.lo is null or b.hi is null or b.lo <= b.hi) from _bb b;
+end $$;
+create view beat_time as select * from beat_bounds();
 
 -- ---------------------------------------------------------------------------
 -- Identities: anything that persists and can be referred to.
@@ -127,6 +183,7 @@ create table dimension (
   shape       text check (shape in ('set','ordered','graph','numeric')), -- null = rung 0, briefs only
   cardinality text not null default 'many' check (cardinality in ('one','many')),
   induced_by  bigint references identity(id),   -- e.g. Harbour Watch induces 'member of Harbour Watch'
+  strength    jsonb not null default '{}',     -- position on the axes of spec §7.2, e.g. {"order": "total", "distance": "bounded"}
   rung        smallint not null default 0,
   brief       text,
   created_seq bigint not null references event(seq)
@@ -173,8 +230,9 @@ create table association (
   identity_id bigint not null references identity(id),
   dimension_id bigint not null references dimension(id),
   partition_id bigint references partition(id),
-  value       numeric,                         -- numeric dimensions
+  value       numrange,                        -- numeric dimensions: the possible values ([3,3] when exact)
   brief       text,
+  quote       text,                            -- the words this fact rests on (spec §7.2: no stronger than its words)
   believer_id bigint references identity(id),  -- null = ground truth; set = this actor's (possibly false) belief
   valid       int8range not null,
   tx          int8range not null,
@@ -190,6 +248,20 @@ create table association (
 );
 create index assoc_where on association using gist (dimension_id, partition_id, valid) where (upper_inf(tx));
 create index assoc_who   on association (identity_id, dimension_id) where (upper_inf(tx));
+
+-- Spec §7.2: a value only becomes stronger through a new source. A refinement replaces a
+-- row (closes its tx) with one that is at least as strong on every axis: a partition inside
+-- the old one, or a range inside the old range. Anything else is a retcon, not a refinement.
+create function refines(old_id bigint, new_partition bigint, new_value numrange) returns boolean
+language sql stable as $$
+  select case
+    when o.partition_id is not null then new_partition is not null and exists (
+      select 1 from partition np, partition op
+      where np.id = new_partition and op.id = o.partition_id and np.path <@ op.path)
+    when o.value is not null then new_value is not null and new_value <@ o.value
+    else true end                                  -- a brief-only fact can be refined into anything it entails
+  from association o where o.id = old_id
+$$;
 
 -- What an actor knows: links to true associations (no copying). False beliefs are
 -- association rows with believer_id set.
