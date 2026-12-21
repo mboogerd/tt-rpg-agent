@@ -76,7 +76,19 @@ Everything above is expressed with four primitives. Two are the essence (dimensi
 
 **Constraint.** A rule over dimensions and associations that every legal state must satisfy, or that every legal change must respect. Examples: "a physical identity is in exactly one room at a time", "location changes only along adjacency", "possession is exclusive", "an attempt costs time".
 
-### 7.2 Meta-moves in the model
+### 7.2 Modelling principles
+
+**Depth is per partition; scale is a tag.** Each partition is refined on its own terms, and only when play needs it (§1). Sibling partitions need not share a layering: one nation has provinces, another states, a city-state nothing in between; a cottage goes straight to rooms while a starship has decks and sections. To keep scales comparable, every partition carries a **scale** on a fixed logarithmic ladder (roughly 10ⁿ metres for space, 10ⁿ seconds for time), separate from its depth in the tree. Names like "province" or "state" are labels, not levels. Where a setting does need uniform layering ("every nation has provinces"), that is added as a constraint, not built into the structure.
+
+**One dimension, one tree.** A dimension's partitions form a strict tree. When something is divided in several overlapping ways (administrative provinces, geographic regions, language areas), each division is its own dimension.
+
+**Identities are the things; dimensions are the lenses.** A nation, guild or empire is an identity, not a partition. It holds its aspects together through associations with a partition in each relevant dimension: sovereignty, economy, culture, territory in space. The two readings use the same data: "what is France?" gathers one identity's associations across dimensions; "who uses the euro?" walks one dimension. Neither is primary.
+
+**Aspect partitions grow from the bottom up.** Partitions in dimensions like economy or culture are mostly induced by identities (the Hanseatic League induces a trade zone) and only gain parents when play needs them, just as space can be coarsened ("this room is part of a hotel"). No one authors "the world economy" top-down.
+
+**Mismatches are story hooks.** In a tidy nation-state the partitions line up across dimensions. Where they don't (a cultural minority across a border, an empire ruling many cultures, a city whose economy belongs to a rival) there is tension worth playing. GM agents should look for these mismatches deliberately.
+
+### 7.3 Meta-moves in the model
 
 Every meta-move (§5) is one of a small number of operations:
 
@@ -88,7 +100,7 @@ Every meta-move (§5) is one of a small number of operations:
 
 Ordinary generation (opening a door) uses the same operations; a meta-move only gives a privileged player direct control over them.
 
-### 7.3 The ossification ladder
+### 7.4 The ossification ladder
 
 Each dimension, and each part of the world, sits on a rung. Climbing is lazy: it happens when play keeps relying on something.
 
@@ -100,7 +112,7 @@ Each dimension, and each part of the world, sits on a rung. Climbing is lazy: it
 
 Common constraints are drawn from a small library of templates (cardinality, exclusive possession, movement along adjacency, ordered transitions, costs) that compile directly into validators and tools. A novel constraint can be written as code by an agent, checked by the referee and by tests, and then locked. Constraints that recur are promoted into the template library.
 
-### 7.4 Worked example: the prison dungeon
+### 7.5 Worked example: the prison dungeon
 
 **Dimensions**
 
@@ -130,7 +142,7 @@ Common constraints are drawn from a small library of templates (cardinality, exc
 
 **Ossifying in play.** At the start, the armoury exists only as a brief ("a heavy door at the far end of the guardroom"). When Ash first tries its door, it climbs: a door-state association is added (rung 1), and constraints 2 and 3 now cover it (rung 2). If a privileged player then declares "the prison is the brig of a ship", that coarsens space (ship ⊃ brig ⊃ cell), adds a *sea state* dimension, and every existing constraint still holds.
 
-### 7.5 Open questions
+### 7.6 Open questions
 
 - How are partitions over time handled: is "now" a partition, or a cursor that moves along the time dimension?
 - When an association's brief contradicts a constraint added later, which wins, and is that a retcon?
