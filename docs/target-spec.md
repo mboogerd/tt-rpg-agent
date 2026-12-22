@@ -150,13 +150,13 @@ Common constraints are drawn from a small library of templates (cardinality, exc
 
 ## 8. Refereeing
 
-The referee rules on what actors attempt. It improvises the judgment (what is attempted, how hard it is, what the result means), while software enforces the consequences. §8.1–8.5 are agreed. §8.6 lists what is still a proposal.
+The referee rules on what actors attempt. It improvises the judgment (what is attempted, how hard it is, what the result means), while software enforces the consequences. §8.1–8.5 are agreed. §8.6 is accepted for now, but untested. §8.7 lists what is still a proposal.
 
 ### 8.1 Rulings
 
 - **A ruling says what it costs, not just yes or no.** An attempt can end in success, success with a cost, failure, or failure with a twist.
 - **The bare action counts, not the pitch.** The referee judges what is done, to what, how and with what. Eloquence does not make an action easier.
-- **Attempts are free, effects are bounded.** A player can try anything, but one attempt can only cause a few small, predefined kinds of change. Every attempt costs something, such as time, noise or a resource, and repeating it gets harder.
+- **Attempts are free, effects are bounded.** A player can try anything, but one attempt normally causes only a few small, predefined kinds of change. Every attempt costs something, such as time, noise or a resource, and repeating it normally gets harder.
 - **Rulings are case law.** Similar actions in similar circumstances get similar rulings. Correcting the past is an explicit, logged retcon, made out of character.
 
 ### 8.2 Dice
@@ -193,10 +193,23 @@ Players see the state of the world and what their character can perceive, never 
 
 What a failed read shows is left to the narrator, because it depends on the situation. It may be an ambiguous sign, no readable sign at all, or something else that fits the scene.
 
-### 8.6 Proposed, not yet agreed or tested
+### 8.6 Difficulty (accepted for now, untested)
 
-- **Before the roll.** An action the character would know is impossible is refused, with an offer of something that could work, and costs nothing. One that fails for a reason the character cannot know is played out at its normal cost, without revealing the reason. One that needs several steps is reduced to its first step. One with nothing at stake simply happens.
+The referee picks one of four levels. The total of two twelve-sided dice must reach the target. Established facts that help or hinder shift the level in steps.
+
+| Level | Target | Chance to succeed |
+|---|---|---|
+| Easy | 8 | 88% |
+| Fair | 11 | 72% |
+| Hard | 14 | 50% |
+| Extreme | 18 | 25% |
+
+The chances include doubles, which always succeed (§8.7).
+
+### 8.7 Proposed, not yet agreed or tested
+
+- **Before the roll.** An action the character would know is impossible is refused, with an offer of something that could work, and costs nothing. One that fails for a reason the character cannot know is played out at its normal cost, without revealing the reason. One that needs several steps is normally reduced to its first step, but the referee may allow more when the situation or a great roll supports it. One with nothing at stake simply happens.
 - **Backing out.** After the clearer cue of §8.3, the player can back out for free.
-- **Difficulty.** The total of two twelve-sided dice must reach 8 (easy, 88% chance), 11 (fair, 72%), 14 (hard, 50%) or 18 (extreme, 25%). Recorded facts that help or hinder shift the level by at most two steps. Each repeat of a failed attempt is one step harder until the situation changes.
+- **Limits on difficulty.** Facts normally shift the level by at most two steps, but the referee may go further for a really well-prepared plan. Repeating a failed attempt is normally one step harder each time until the situation changes, unless trying again makes sense in the situation.
 - **Cost and twist.** One die is light and one is dark. If the dark die is higher, a success comes with a cost and a failure with a twist. Doubles are a clean success. The referee judges danger (low, medium or high) separately from difficulty, and danger limits how bad a cost or twist can be.
 - **Attempts as a primitive.** An answer to the last question of §7.6: an attempt is its own primitive, an event with a price and an uncertain result. Constraints say which states are legal, and check that the price was paid.
