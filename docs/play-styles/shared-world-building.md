@@ -6,13 +6,12 @@ This document builds on the [target specification](../target-spec.md), mainly pr
 
 ## 1. What the module changes
 
-In default play, a person or group sets up the game master before play. After that, everyone plays within what was set, and a rule only budges when the whole group exceptionally agrees. This module keeps all of that and makes one main change: chosen players may keep defining the world during play, as a normal part of the game.
+In default play, a person or group sets up the game master before play. After that, everyone plays within what was set, and a rule only budges when the whole group exceptionally agrees. This module keeps all of that and changes one thing: chosen players may keep defining the world during play, as a normal part of the game.
 
 | | Default play | With this module |
 |---|---|---|
 | Who defines the world after setup | The game master, as players explore | The game master, and the players who may shape |
 | Meta play | An exception, when play isn't pleasing | A normal move |
-| Small details from players | Suggested, and the game master decides (default play §5.2) | Stated as facts, within the bounds of §8.4 of the target spec |
 | Prepared facts nobody has heard | Stand | Can give way to a player's idea (§5) |
 | Optional rules | Change by consent of the whole group | Can be changed by those who may shape, between scenes (§6) |
 | Dice, difficulty and costs | As in §8 of the target spec | The same |
@@ -60,7 +59,7 @@ What is shaped becomes established and counts from then on, exactly as precisely
 
 **Shaping does not win a challenge in progress.** It may add to the scene, but a move that would settle the challenge waits until the challenge is over. This keeps danger real. A table that cares more about story than challenge can lift this rule.
 
-**Introducing a detail is not shaping.** Small details from any player follow §8.4 of the target spec, with the same bounds. When a detail is too big for those bounds, a player who may shape is asked whether they mean it as shaping. Anyone else is offered a smaller version that fits.
+**Introducing a detail is not shaping.** Any player may assume something that makes sense in the scene and act on it, within the bounds of §8.4 of the target spec. That works exactly as in default play (§5.2), including how much freedom the table chose. When a detail is too big for those bounds, a player who may shape is asked whether they mean it as shaping. Anyone else is offered a smaller version that fits.
 
 ## 5. When something clashes
 
