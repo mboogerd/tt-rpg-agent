@@ -61,14 +61,14 @@ Everything above is expressed with four primitives. Two are the essence (dimensi
 
 ### 7.1 Primitives
 
-**Dimension.** A named axis along which the world can differ: space, time, wealth, faction membership, alertness of the guards. A dimension is divided into **partitions**, which may nest (room ⊂ building ⊂ city; scene ⊂ session ⊂ season). The non-linear scales of §3 are the depth of this nesting. Every dimension declares a **shape**:
+**Dimension.** A named axis along which the world can differ: space, time, wealth, faction membership, alertness of the guards. A dimension is divided into **partitions**, which may nest (room ⊂ building ⊂ city; scene ⊂ session ⊂ season). The non-linear scales of §3 are the depth of this nesting. Every dimension has a **strength** (§7.2): how much structure its values have, from prose only to exact measurement. Common combinations have names:
 
-| Shape | Meaning | Examples |
+| Shape | Strength | Examples |
 |---|---|---|
-| set | unordered categories | culture, condition tags |
-| ordered | partitions have an order | clocks, ranks, seasons |
-| graph | partitions have adjacency (a topology on top of containment, see §7.2) | places and their connections |
-| numeric | a measured quantity | coins, arrows, hit points |
+| set | nominal: same or different | culture, condition tags, faction |
+| ordered | total order: before or after, no distances | ranks, door states, seasons |
+| graph | adjacency: what touches what (a topology on top of containment, see §7.2) | places and their connections |
+| numeric | exact distance with an origin: amounts | coins, arrows, hit points |
 
 **Identity.** Something that persists and can be referred to: a person, a door, a key, a guild, a rumour. An identity has no properties of its own; everything about it is stated through associations. Any identity can also *induce a dimension*: the guild "Harbour Watch" is an identity, and it opens a membership dimension that other identities can be associated with. This is how collectives (§3.3) and possession work.
 
@@ -88,6 +88,22 @@ Everything above is expressed with four primitives. Two are the essence (dimensi
 
 **Mismatches are story hooks.** In a tidy nation-state the partitions line up across dimensions. Where they don't (a cultural minority across a border, an empire ruling many cultures, a city whose economy belongs to a rival) there is tension worth playing. GM agents should look for these mismatches deliberately.
 
+**Dimensions have a strength, and it grows.** How strongly a dimension's values are expressed is a position on a few independent axes, each climbing from weak to strong:
+
+| Axis | Weak → strong | What it allows |
+|---|---|---|
+| Identity | brief (prose only) → nominal | telling values apart |
+| Order | none → partial → total | before/after, where known → always |
+| Distance | none → bounded → exact | "between 5 and 7 hours" → "6 hours" |
+| Origin | none → anchored | absolute values: "02:00", "100 coins" |
+| Adjacency | none → graph → weighted graph → coordinates | what touches what → what it costs to get there → a map |
+
+The strength of a dimension is the combination of its positions, so the possible strengths form a lattice rather than a ladder. Each step up allows more of the rules to rely on it (equality, then comparison, then arithmetic on gaps, then absolute values). Combining two statements adds their information; a combination that cannot hold (a cycle in an order, an empty range) is a contradiction, and resolving it is a retcon. Strength can differ within one dimension: time is exact inside a combat, bounded across a night's rest, and only partially ordered between two actors who never meet.
+
+**Facts are no stronger than their words.** A fact recorded or inferred from language, generated or received, is only as strong as that language implies. "A few guards" is two to four, not three; "somewhere in the prison" is the prison, not a room; "later that evening" is after, within hours, not at 21:00. Values are therefore sets of possibilities, of which an exact value is the special case. A fact inferred from others is, on every axis, no stronger than its weakest premise. A value only becomes stronger through a new source: something said in play, a ruling, or a rule of a subsystem that governs it. When a rule needs more precision than the words give, that precision is said out loud (narrated or ruled) before it binds, so players have heard every fact that binds them. The same holds for beliefs: what an actor was told caps what it believes.
+
+**Time is a partial order; clocks are optional.** For one actor, events are fully ordered. Across actors they need not be: two actors can play in parallel without any shared time, and their events stay unordered until something aligns them (they meet, a bell is heard by both, a turn order is imposed). How much time passes is often left open: free conversation does not track it, a governed subsystem (combat rounds, exploration turns) counts it exactly, and a fast-forward ("we sleep until morning") moves it on by a rough amount. "Now" is a position in each actor's own sequence of events, not a point on a shared clock. When something depends on the clock and the established facts cannot decide it, the referee fixes it (see the principle above).
+
 ### 7.3 Meta-moves in the model
 
 Every meta-move (§5) is one of a small number of operations:
@@ -96,7 +112,7 @@ Every meta-move (§5) is one of a small number of operations:
 - add, refine or coarsen partitions ("this room is part of a hotel" adds a coarser partition above the room);
 - add an identity, or let one induce a dimension;
 - add an association, with its brief;
-- add a constraint, or declare a shape.
+- add a constraint, or strengthen a dimension (declare a shape, an order, distances or an origin).
 
 Ordinary generation (opening a door) uses the same operations; a meta-move only gives a privileged player direct control over them.
 
@@ -107,7 +123,7 @@ Each dimension, and each part of the world, sits on a rung. Climbing is lazy: it
 | Rung | What exists | Enforced by (§6) |
 |---|---|---|
 | 0. Brief | prose in associations only | soft guardrails |
-| 1. Shaped | declared shape and partitions | agentic filtering: judges check proposals against the structure |
+| 1. Shaped | partitions, and a strength on the axes of §7.2 (climbs step by step) | agentic filtering: judges check proposals against the structure |
 | 2. Constrained | constraints over the dimension | hard guardrails: code generated from the constraints |
 
 Common constraints are drawn from a small library of templates (cardinality, exclusive possession, movement along adjacency, ordered transitions, costs) that compile directly into validators and tools. A novel constraint can be written as code by an agent, checked by the referee and by tests, and then locked. Constraints that recur are promoted into the template library.
@@ -117,7 +133,7 @@ Common constraints are drawn from a small library of templates (cardinality, exc
 **Dimensions**
 
 - *Space* (graph): cell, corridor, guardroom, armoury, yard, gate. Edges: cell–corridor (via the cell door), corridor–guardroom, corridor–yard, guardroom–armoury, yard–gate.
-- *Time* (ordered): night 1 → turns within it.
+- *Time* (partially ordered, clock time fuzzy): night 1 → turns within it, exact during the escape.
 - *Door state* (ordered): open → closed → locked.
 - *Alert* (ordered clock, 0–4): how roused the guards are.
 - *Held by* (induced by each actor): who carries what.
@@ -144,7 +160,6 @@ Common constraints are drawn from a small library of templates (cardinality, exc
 
 ### 7.6 Open questions
 
-- How are partitions over time handled: is "now" a partition, or a cursor that moves along the time dimension?
 - When an association's brief contradicts a constraint added later, which wins, and is that a retcon?
 - How do the primitives express costs and outcomes of attempts (the rulings model) — as constraints, or as a separate action primitive?
 
