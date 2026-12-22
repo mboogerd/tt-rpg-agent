@@ -61,8 +61,17 @@ create table stretch (
   mode        text not null check (mode in ('free','governed','skip')),
   unit_ticks  bigint,                      -- governed: length of one round or turn
   rule_id     bigint,                      -- governed: the subsystem (rule) that runs it
+  -- Turn state, governed stretches only. Code runs the turns; the referee only answers questions.
+  regime        text check (regime in ('exploration','conflict')),
+  order_rule    text,                      -- conflict: swappable rule that says who is next ('rotation' is the default)
+  participants  bigint[] not null default '{}', -- identities taking part, in rotation order
+  next_actor_id bigint,                    -- whose turn it is
+  round         int not null default 1,
+  ends_when     text,                      -- what ends the stretch, e.g. 'nobody can act on another, or one calm round'
   brief       text,
-  created_seq bigint not null references event(seq)
+  created_seq bigint not null references event(seq),
+  check (regime is null or mode = 'governed'),
+  check (regime is distinct from 'conflict' or order_rule is not null)
 );
 
 create table beat (
@@ -271,6 +280,7 @@ create table knowledge (
   learned_beat   bigint not null,
   learned_seq    bigint not null references event(seq),
   how            text not null default 'witnessed',  -- witnessed, told, inferred
+  ended_beat     bigint,                             -- when the actor saw the fact end; null = as far as they know it still holds
   primary key (actor_id, association_id)
 );
 
@@ -295,6 +305,8 @@ create table ruling (                            -- case law
   difficulty  smallint not null,
   outcome     text not null check (outcome in ('success','success_with_cost','failure_with_twist','failure')),
   cost        jsonb not null default '{}',
+  changes     jsonb not null default '[]',     -- what the ruling changed; each entry says how it can be noticed (sight, sound + loudness, none)
+  hidden      boolean not null default false,  -- the player is not told there was a roll, and neither is the narrator
   rationale   text,
   tags        text[] not null default '{}',
   embedding   vector(1024)
@@ -321,3 +333,31 @@ create table gap (                               -- things the vocabulary could 
 -- The current record (no retconned rows), ground truth only.
 create view fact as
   select * from association where upper_inf(tx) and believer_id is null;
+
+-- What each actor believes now: the last thing they learned about an identity in a
+-- dimension, until they learn otherwise. Nothing is written when a change goes unnoticed,
+-- so the old belief stands and may be false.
+--   * Sources are links to true facts (knowledge) and the actor's own belief rows.
+--   * The latest one wins. If the actor saw that very fact end, they believe nothing
+--     about it, rather than falling back to something older.
+--   * A refinement does not reach actors who did not notice it: they keep the vaguer fact.
+--     A retcon does remove the fact, so it must re-link whoever knew it to the corrected row.
+create view belief as
+  with learned as (
+    select k.actor_id, k.how, k.learned_beat, k.learned_seq, k.ended_beat, a.*
+      from knowledge k join association a on a.id = k.association_id
+      where a.believer_id is null
+        and not exists (select 1 from event e where e.seq = upper(a.tx) and e.kind = 'retcon')
+    union all
+    select a.believer_id, 'own', lower(a.valid), a.source_seq, upper(a.valid), a.*
+      from association a where a.believer_id is not null and upper_inf(a.tx)
+  ),
+  latest as (
+    select distinct on (actor_id, identity_id, dimension_id,
+                        case when not single then coalesce(partition_id::text, value::text) end) *
+    from learned
+    order by actor_id, identity_id, dimension_id,
+             case when not single then coalesce(partition_id::text, value::text) end,
+             learned_beat desc, learned_seq desc, id desc
+  )
+  select * from latest where ended_beat is null;
