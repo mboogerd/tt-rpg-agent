@@ -137,6 +137,19 @@ Left as plain text at first, and made formal only when play shows the need: laws
 
 The forms of steps 1, 3, 4 and 7 deserve the first experiments, since the quality of the whole depends on them. The test is simple: give the same situations to an agent several times, and see whether the forms agree with each other and with what a person would fill in.
 
+### What a first small test showed
+
+On 22 December 2026, ten agents (two models, five runs each) filled in forms for the same 20 situations in the prison scene. For what players say, single fields matched the expected answer in 85 to 100% of cases, but a whole form was right in only 81% (mid-size model) and 72% (small model). For what the narrator says, vague words stayed vague and claims were kept apart from facts in every form.
+
+The test is small: one scene, and one author for the situations and the expected answers. Still, it suggests four changes to the forms:
+
+1. **Separate reading from ruling.** Agents agreed well on what a player does and assumes, and less on what settles it. These should be two forms, filled in by different roles: the first by the reader, the second by the referee.
+2. **Name everything that matters, not one source.** In the letter example of §9, none of the ten agents named the law about written names, because the form had room for only one answer. The form should list all relevant facts, rules and laws first, and then say which one decides.
+3. **Make "other" the safe choice.** "I lean on the door" became *force* in six of ten forms. An action that does not clearly fit a listed word should be recorded as *other*, with the player's words.
+4. **Keep what a character claims apart from what a player assumes.** "The captain sent me" is a lie by the character, not an assumption by the player.
+
+These changes have not been tested yet.
+
 ## 11. Open questions
 
 - How often may the game master ask what a player means before it becomes annoying?
