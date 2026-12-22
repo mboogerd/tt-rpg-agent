@@ -191,9 +191,10 @@ Each table can switch this off. No token is needed by default.
 
 Players see the state of the world and what their character can perceive, never what goes on inside another actor. The referee decides whether an NPC believes a lie, and the player is not told. A successful attempt to read someone is narrated with an outward sign clear enough to trust, such as a relieved face.
 
+What a failed read shows is left to the narrator, because it depends on the situation. It may be an ambiguous sign, no readable sign at all, or something else that fits the scene.
+
 ### 8.6 Proposed, not yet agreed or tested
 
-- **Failed reads.** A failed attempt to read someone gives an ambiguous sign, and never states something false as fact. *(unconfirmed)*
 - **Before the roll.** An action the character would know is impossible is refused, with an offer of something that could work, and costs nothing. One that fails for a reason the character cannot know is played out at its normal cost, without revealing the reason. One that needs several steps is reduced to its first step. One with nothing at stake simply happens.
 - **Backing out.** After the clearer cue of §8.3, the player can back out for free.
 - **Difficulty.** The total of two twelve-sided dice must reach 8 (easy, 88% chance), 11 (fair, 72%), 14 (hard, 50%) or 18 (extreme, 25%). Recorded facts that help or hinder shift the level by at most two steps. Each repeat of a failed attempt is one step harder until the situation changes.
