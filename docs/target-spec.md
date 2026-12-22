@@ -200,3 +200,52 @@ What a failed read shows is left to the narrator, because it depends on the situ
 - **Difficulty.** The total of two twelve-sided dice must reach 8 (easy, 88% chance), 11 (fair, 72%), 14 (hard, 50%) or 18 (extreme, 25%). Recorded facts that help or hinder shift the level by at most two steps. Each repeat of a failed attempt is one step harder until the situation changes.
 - **Cost and twist.** One die is light and one is dark. If the dark die is higher, a success comes with a cost and a failure with a twist. Doubles are a clean success. The referee judges danger (low, medium or high) separately from difficulty, and danger limits how bad a cost or twist can be.
 - **Attempts as a primitive.** An answer to the last question of §7.6: an attempt is its own primitive, an event with a price and an uncertain result. Constraints say which states are legal, and check that the price was paid.
+
+## 9. The turn loop
+
+The turn loop decides who acts next, when play becomes more strictly governed, and what each actor knows afterwards. Software runs the loop; agents answer the questions it asks. §9.1–9.3 are agreed. §9.4 lists what is still a proposal.
+
+### 9.1 Modes of play
+
+Play switches between modes, and each treats time differently:
+
+- **Free.** Conversation and roleplay. Nobody tracks how much time passes.
+- **Governed.** A set of game rules controls turns and time, as in combat or a tense escape.
+- **Skip.** Play jumps ahead, for example to the next morning.
+
+A change of mode is made explicit to the player, for example "Conflict: your turn", so that they understand which kind of play they are in.
+
+### 9.2 Turn order
+
+Who acts next in a conflict is decided by a swappable rule, so that each table can choose its own. The default is a fixed rotation: everyone taking part acts in turn. An alternative is a spotlight, where a failure or a cost hands the turn to the opponents.
+
+### 9.3 What each actor knows
+
+Every actor has its own state: what it knows and what it believes, which may be false (§4). An agent playing an actor sees only that state, never the full truth.
+
+The player's side follows §8.2 and §8.5: the player gets only what their character can perceive, and is not told about hidden rolls or about what goes on inside other actors.
+
+### 9.4 Proposed, not yet agreed or tested
+
+These are defaults for the first playable version.
+
+**Switching**
+
+- **Entering a conflict.** A conflict starts when an actor has noticed an action, wants to stop it, and still can. Sneaking past a sleeping guard is therefore not a conflict. The referee answers those questions and software changes the mode. The action that started the conflict counts as the first turn.
+- **Entering governed exploration.** Turns are also counted when an action uses up something limited, such as the time before a guard change.
+- **Leaving a conflict.** It ends at once when nobody can stop anyone any more. If they could but choose not to, for example after yielding, it ends after one calm round. If nothing changes for two rounds, the referee changes the situation or ends the conflict.
+- **Interrupting a skip.** A skip stops at the first event that comes due.
+- **Announcing the change.** The player is told about a new mode only once their character could notice it. Otherwise the message would give away a guard creeping up unseen.
+- **Outside a conflict.** The player leads. After each action, the actors who noticed it may react, but at most one does before the player acts again.
+- **Several actions at once.** "I grab the key and run" is handled one action at a time. The rest is dropped when an action fails, reveals something new or changes the mode, and the player is asked again.
+
+**Knowledge**
+
+- **Noticing.** After each action it is settled who noticed what, based on where everyone is and what could be seen or heard. An actor who noticed only part of it gets a vaguer belief, such as "a screech somewhere near the cells".
+- **Beliefs last until corrected.** An actor believes the last thing it learned until it learns otherwise. If Ash slips out of the cell unseen, Jan still believes Ash is there.
+- **Drawing conclusions.** An actor may draw its own conclusions, which can be wrong. They change only its own beliefs, never the truth.
+- **The player's conclusions are their own.** The system tracks what the player's character perceived, never what the character concludes.
+
+**Narration**
+
+- **Result first, story second.** The result of an action is settled before it is narrated, and the narration may not contradict it. New details in the narration become binding only when play relies on them (§1).
