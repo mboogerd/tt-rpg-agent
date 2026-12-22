@@ -21,6 +21,7 @@ How the documents fit together:
 |---|---|
 | **This one** | How does the game master think and act? |
 | [Target specification](target-spec.md) ("the core") | What can the world model represent and enforce? |
+| [Code or agent](code-and-agents.md) | Which parts of the process are formal, and which are left to agents? |
 | Play styles, such as [default play](play-styles/default-play.md) | What did this table agree about how to play? |
 | Rule systems and [modules](play-styles/rule-modules.md) | How are particular questions settled? |
 
@@ -222,7 +223,7 @@ The rules settled one small question. Everything that made the moment worth play
 
 ## 12. Who does what
 
-The process can be carried out by several agents. This division follows the core and is a starting point. A separate judge that checks each move before the narrator answers has been tried before, in [CriticaLLM](https://arxiv.org/pdf/2610.21525) (read in summary only).
+The process can be carried out by several agents. [Code or agent](code-and-agents.md) works out what software does in each step. This division follows the core and is a starting point. A separate judge that checks each move before the narrator answers has been tried before, in [CriticaLLM](https://arxiv.org/pdf/2610.21525) (read in summary only).
 
 | Step | Carried out by |
 |---|---|
