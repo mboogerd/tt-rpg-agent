@@ -46,7 +46,7 @@ async function sample() {
 
 // ---- State ----
 
-let store, id = null, world = null, beats = [], busy = false, screen = false, recording = null;
+let opening, store, id = null, world = null, beats = [], busy = false, screen = false, recording = null;
 const mem = { get: (k) => { try { return localStorage.getItem(`s2s-${k}`) || ""; } catch { return ""; } }, set: (k, v) => { try { localStorage.setItem(`s2s-${k}`, v); } catch {} } };
 
 function show(name) { for (const v of ["start", "ready", "game"]) $(v).hidden = v !== name; }
@@ -101,6 +101,7 @@ $("seedform").onsubmit = async (e) => {
   $("make").disabled = true; $("stopmake").hidden = false;
   $("makestatus").textContent = "Growing a world. This takes a minute or so.";
   try {
+    store = await opening; // a world that cannot be saved is not worth waiting for
     world = await G.setup(agents, {
       seed: $("seed").value.trim(), character: $("character").value.trim(), tone: $("tone").value.trim(),
       out: $("out").value.split(",").map((x) => x.trim()).filter(Boolean),
@@ -341,7 +342,8 @@ function drawSide() {
 // ---- Go ----
 
 show("start");
-openStore().then(async (s) => {
+opening = openStore();
+opening.then(async (s) => {
   store = s;
   const last = mem.get("game");
   await listGames();
