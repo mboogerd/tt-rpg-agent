@@ -221,3 +221,20 @@ test("people and groups in the telling become characters, who decide who they ar
   assert.match(a.seen[1].prompt, /a group of characters/);
   assert.equal(after.entities.the_guests.want, "to be fed");
 });
+
+test("a place is described once, and again only when the player looks", async () => {
+  const w = await world();
+  const { world: w1 } = await open(fake({ narrator: ["A cell."] }), w);
+  const quiet = fake({ referee: [{ kind: "just_happens", result: result("You sit.") }], narrator: ["n"] });
+  await play(quiet, w1, "I sit");
+  assert.doesNotMatch(quiet.seen[1].prompt, /Damp\./);
+  const look = fake({ referee: [{ kind: "just_happens", reading: { looks_at: ["cell"] }, result: result("The cell.") }], narrator: ["n"] });
+  await play(look, w1, "I look around");
+  assert.match(look.seen[1].prompt, /Damp\./);
+});
+
+test("images that keep coming back are named as worn out, names are not", async () => {
+  const w = await world();
+  w.recent = ["Jan coughs. It smells of iodine.", "Iodine again, and Jan.", "Jan waits in the iodine air.", "A bell."].map((text) => ({ text }));
+  assert.deepEqual(W.wornWords(w), ["iodine"]);
+});

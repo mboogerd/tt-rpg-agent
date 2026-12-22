@@ -1,5 +1,5 @@
 // What each agent is told. Every agent gets one narrow question and only what it may know.
-import { PC, pc, here, inside, placeOf, wayTo, relevantFacts } from "./world.js";
+import { PC, pc, here, inside, placeOf, wayTo, relevantFacts, wornWords } from "./world.js";
 
 const j = (x) => JSON.stringify(x, null, 1);
 const JSON_ONLY = "Reply with one JSON object and nothing else.";
@@ -14,7 +14,7 @@ function thingView(w, t) {
 }
 
 function truthOf(w, e) {
-  const { known, lastActed, overdue, sketched, exits, at, gone, ...rest } = e;
+  const { known, lastActed, overdue, gestures, sketched, exits, at, gone, ...rest } = e;
   const out = { ...rest };
   if (e.kind !== "place") {
     const holds = inside(w, e.id).map((t) => ({ ...thingView(w, t), noticed_by_player: t.known }));
@@ -44,14 +44,16 @@ function refereeView(w) {
 }
 
 // The narrator sees only what the character can perceive or knows. No secrets, motives, beliefs or hidden rolls.
-export function narratorView(w) {
+// How something looks is included only when it is new or the player looks at it: what the narrator reads, it repeats.
+export function narratorView(w, looksAt = []) {
   const place = here(w);
+  const show = (e) => !w.described?.includes(e.id) || looksAt.includes(e.id);
   return j({
-    place: { name: place.name, looks: place.brief, conditions: place.conditions },
+    place: { name: place.name, looks: show(place) ? place.brief : undefined, conditions: place.conditions },
     ways_out: place.exits.filter((x) => x.state !== "hidden").map((x) => ({ via: x.via, state: x.state, leads_to: w.entities[x.to].sketched ? nameOf(w, x.to) : "not visited yet" })),
-    things_here: inside(w, place.id).filter((e) => e.kind === "thing" && e.known).map((t) => ({ ...thingView(w, t), id: undefined })),
+    things_here: inside(w, place.id).filter((e) => e.kind === "thing" && e.known).map((t) => ({ ...thingView(w, t), id: undefined, ...(show(t) ? {} : { brief: undefined }) })),
     people_here: inside(w, place.id).filter((e) => e.kind === "person" && e.id !== PC && !e.conditions.includes("unseen")).map((p) => ({
-      name: p.name, a_group: p.group, looks: p.looks, way_of_speaking: p.manner, conditions: p.conditions, state: p.health === 0 ? "out of the fight" : p.health < p.maxHealth ? "hurt" : undefined,
+      name: p.name, a_group: p.group, looks: show(p) ? p.looks : undefined, way_of_speaking: p.manner, conditions: p.conditions, state: p.health === 0 ? "out of the fight" : p.health < p.maxHealth ? "hurt" : undefined,
     })),
     player_character: { name: pc(w).name, concept: pc(w).brief, health: `${pc(w).health} of ${pc(w).maxHealth}`, conditions: pc(w).conditions, carries: inside(w, PC).map((t) => t.name) },
     character_knows: (w.knows[PC] || []).slice(-25).map((k) => k.text),
@@ -162,7 +164,8 @@ ${extra.threat ? `\nAn attack is under way: ${nameOf(w, extra.threat.by)} ${extr
  "hidden" is true for searching, noticing, being noticed, and being believed or read by someone.
  If danger is high and nothing in the story has signalled it yet, use "just_happens" with a clear warning sign in "perceived", so that the player can still step back.
 6. A success gives the player what the action was reasonably after. A failure changes something, so that the story does not get stuck. "cost" and "twist" are added on top when the dice say so.
-7. "perceived" and "sees" describe the outside of things only. The player is never told what someone else thinks or believes. A successful attempt to read a person gets a clear outward sign.
+7. "perceived" is a note for the narrator, not a text for the player: only what is new or different because of this action, in at most 40 plain words. No atmosphere, and nothing that merely goes on as before.
+   "perceived" and "sees" describe the outside of things only. The player is never told what someone else thinks or believes. A successful attempt to read a person gets a clear outward sign.
    Other characters answer for themselves, right after your ruling, each through an agent of their own. So never write what they say or decide, not even in short, and never decide that someone keeps waiting, stays away or does nothing. "perceived" stops before their answer.
 8. Everything that changes must be in "effects"; "perceived" may not claim a change that is not there. To go somewhere the character needs an open exit; if it is closed but not locked, they can walk through. Use the ids given above. Add a "time" effect only when more than a moment passes.
 9. Lying: if the listener knows for certain that it is false, no roll. Otherwise a hidden roll, with a "learn" effect that says what the listener now believes.
@@ -173,7 +176,7 @@ ${EFFECTS}
 
 ${JSON_ONLY} Shape:
 {
- "reading": {"goal": "...", "action": "...", "target": "...", "left_over": ""},
+ "reading": {"goal": "...", "action": "...", "target": "...", "looks_at": ["ids of the place, things or people the character now looks at or examines"], "left_over": ""},
  "source": "fact|rule|ruling|law|judgment|invention", "why": "one sentence",
  "kind": "just_happens|roll|cannot|ask_player|out_of_story",
  "say": "", "wish": "", "nudge": "",
@@ -259,6 +262,7 @@ ${w.agreement.out.length ? `Never bring up: ${w.agreement.out.join("; ")}` : ""}
 
 What you perceive right now:
 ${quote(sees)}
+${p.gestures?.length ? `What others last saw you do: ${j(p.gestures)}. Do not repeat a gesture; if nothing new can be seen, leave "does" empty.` : ""}
 ${p.intends ? `You had in mind: ${p.intends}` : ""}
 ${since > 1 ? `It has been ${since} exchanges since you last did anything. The time is now: ${w.clock}. If what you were doing is done, or would be by now, do the next thing. Do what you promised, or have a reason not to.` : ""}
 
@@ -275,32 +279,37 @@ If you attack ${them}, "attack" is {"how": "swings a boathook at them", "level":
 
 // ---- Narrator ----
 
-export function narratorPrompt(w, input, told) {
+export function narratorPrompt(w, input, told, looksAt) {
+  const worn = wornWords(w);
   return `You are the narrator of a tabletop role-playing game. Everything below is settled; you tell it.
 
 # The table
 ${table(w)}
 
 # What the character can perceive or knows
-${narratorView(w)}
+${narratorView(w, looksAt)}
 
 # The last exchanges
-${story(w, 5) || "(this is the opening of the game)"}
+${story(w, 3) || "(this is the opening of the game)"}
 
 # The player says
 ${input ? quote(input) : "(nothing yet)"}
 
-# What happens, already settled
+${worn.length ? `# Worn out
+These words were in most of your last passages: ${worn.join(", ")}.
+The player has noticed. Do not bring back any smell, sound, warmth, touch, light or gesture from this list, also not in other words, unless it has just changed or the player pays attention to it. Plain words that are needed to say what happens, such as the name of an object in use, are fine.
+
+` : ""}# What happens, already settled (notes, not sentences to copy)
 ${told.map((t) => `- ${t}`).join("\n")}
 
 # How to tell it
-- Second person, present tense, in ${w.agreement.language}. In the tone of the table, with this world's own details. Concrete and sensory, no purple prose.
-- ${input ? "Usually 40 to 120 words. A small question gets a short answer." : "Up to 180 words: who and where the character is, and what is happening right now."}
+- Second person, present tense, in ${w.agreement.language}. In the tone of the table, with this world's own details. Concrete, no purple prose.
+- ${input ? "As short as the moment allows. An ordinary action or answer takes one to four sentences. Only a new place, a turn in the story or real danger earns more, up to 120 words." : "Up to 180 words: who and where the character is, and what is happening right now."}
 - Tell all of what is settled, in order, and nothing that contradicts it. Small atmosphere is fine. Do not add new people, ways out, clues, objects that could solve something, or results.
 - Speech listed above is spoken exactly as given, once. Other characters say nothing else: leave out any other words of theirs, also where the list seems to contain them.
 - Never decide what the player's character says, feels, thinks or does beyond what the player said.
 - Do not hint that something is hidden, and do not mention dice, rules or health numbers.
-- Do not repeat descriptions the player already had.
+- Atmosphere comes from what changes. At most one sensory detail in a passage, one the player has not had before, and none at all is often better. Do not describe again what was described before, and do not end on the mood of the room.
 - Stop at the first moment the player could act. No list of options, and no "What do you do?".
 
 Write only the narration, as plain text without Markdown.`;

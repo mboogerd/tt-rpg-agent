@@ -157,6 +157,29 @@ export function relevantFacts(w) {
   return w.facts.filter((f) => keep.has(f));
 }
 
+// What the player has already been shown, so that the narrator does not describe it again.
+export function markDescribed(w) {
+  const at = pc(w).at;
+  w.described = [...new Set([...(w.described || []), at, ...inside(w, at).filter((e) => e.known !== false).map((e) => e.id)])];
+}
+
+// Words that keep coming back in the last passages: the images that have worn out. Names do not count.
+export function wornWords(w, passages = 6, often = 3) {
+  const names = new Set(Object.values(w.entities).filter((e) => e.kind === "person").flatMap((e) => words(e.name)));
+  const count = new Map();
+  w.recent.slice(-passages).forEach((b) => new Set(words(b.text)).forEach((x) => count.set(x, (count.get(x) || 0) + 1)));
+  return [...count].filter(([x, n]) => n >= often && !names.has(x)).sort((a, b) => b[1] - a[1]).slice(0, 30).map(([x]) => x);
+}
+const words = (s) => String(s).toLowerCase().match(/\p{L}{3,}/gu)?.filter((x) => !PLAIN.has(x)) || [];
+// Words without an image in them. English and Dutch; in another language a few of these end up in the list, which does no harm.
+const PLAIN = new Set(`the and you your yours his her hers him she they them their its our who whose what which when where why how that this these those there here then than
+with without into onto from for but not nor yet out off over under through between against beside behind before after above below beneath toward towards around across along near back away down
+are was were has have had does did done can could will would shall should may might must been being isn don doesn won one two three first last once again still just only even very too more most less little few some any all both each every other another
+like about while until though although because goes come comes came went gets got takes took keeps kept says said say tell tells look looks looking turn turns turned move moves stand stands close
+nothing something someone nobody everything now never always slowly faintly low long hand hands side way room place
+een het van voor met zonder naar niet maar ook nog wel dan toen als bij uit aan over onder door tegen tussen achter boven beneden langs terug weg zijn haar hem hun jij jou jouw jullie zij wij ons onze deze die dat dit wat wie waar hoe
+heeft hebt hebben had was waren wordt worden werd kan kunnen kon zal zou moet mag gaat komt kwam staat staan zegt zei kijkt kijk doet een twee drie eerste laatste weer nu nooit altijd iets iemand niets niemand alles alleen even zich zijn meer veel weinig langzaam hand handen kant kamer plek`.split(/\s+/));
+
 export function route(w, from, to) {
   const queue = [from], came = { [from]: null };
   while (queue.length) {

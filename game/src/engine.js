@@ -48,6 +48,7 @@ export async function open(agents, world, hooks = {}) {
 // hooks: onText(text), onStep(name), onRoll(roll), chooseDeath() -> id of a death module
 export async function play(agents, world, input, hooks = {}) {
   const w = W.clone(world);
+  if (!w.described) W.markDescribed(w); // a game from before this was kept
   const step = hooks.onStep || (() => {});
   const forms = [];
   const told = [];
@@ -104,7 +105,7 @@ export async function play(agents, world, input, hooks = {}) {
     step("inventor");
     await sketch(agents, w, forms);
   }
-  if (W.pc(w).at !== placeBefore) told.push(`The character is now in: ${W.here(w).name}. Describe it.`);
+  if (W.pc(w).at !== placeBefore) told.push(`The character is now in: ${W.here(w).name}. ${w.described.includes(W.here(w).id) ? "They have been here before: tell only what is different." : "Describe it."}`);
 
   // The world moves by itself.
   const timePassed = (w.elapsed || 0) > 0;
@@ -124,7 +125,7 @@ export async function play(agents, world, input, hooks = {}) {
 
   // Tell, only after everything is settled.
   step("narrator");
-  const text = await agents.text("narrator", P.narratorPrompt(w, input, told), hooks.onText);
+  const text = await agents.text("narrator", P.narratorPrompt(w, input, told, arr(f.reading?.looks_at)), hooks.onText);
   return finish(w, input, text, forms, rolled);
 }
 
@@ -191,6 +192,7 @@ async function react(agents, w, { who, sees, since }, forms, told) {
   forms.push({ role: p.name, form });
   p.lastActed = w.beat + 1;
   delete p.overdue;
+  if (form.does) p.gestures = [...(p.gestures || []), String(form.does).slice(0, 200)].slice(-3);
   p.intends = String(form.intends || "").slice(0, 300);
   if (!p.want && form.become) for (const k of ["brief", "want", "fear", "wrong_about", "manner", "wont", "yields_when"]) p[k] = String(form.become[k] || "").slice(0, 300);
   const wasHere = p.at;
@@ -260,6 +262,7 @@ function finish(w, input, text, forms, rolled, aside = false) {
   if (!aside) {
     w.recent.push({ player: input, text: beat.text });
     w.recent = w.recent.slice(-10);
+    W.markDescribed(w);
     w.unrecorded = { input, text: beat.text };
   }
   return { world: w, beat };

@@ -29,6 +29,8 @@ Only a character's own agent chooses their words: a ruling in which the referee 
 
 Every secret stays in view of the referee and the inventor. Of the open facts they see those about what is near and the latest ones.
 
+The narrator repeats what it reads. So it gets a description only when something is new or the player looks at it, the referee's rulings are short notes instead of prose, and code lists the images that keep coming back in the latest passages as worn out.
+
 Most exchanges take two or three calls before the player sees text.
 
 `src/world.js` holds the state and the list of effects. An illegal effect, such as walking through a locked door, goes back to the agent once with the reason, and is otherwise dropped.
