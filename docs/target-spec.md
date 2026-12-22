@@ -2,6 +2,8 @@
 
 Status: draft. This document describes the world model the game master works within. It states *what* the system must be able to represent and enforce, not *how* it is implemented.
 
+How a table plays with this model is described per play style. The [default play style](play-styles/default-play.md) is classic play with a game master agent that is set up beforehand.
+
 ## 1. Progressive disclosure (agile world-building)
 
 The universe is not authored up front. It is sketched as play explores it: only what players touch, or what the story needs, gets defined, and only to the detail the moment needs. Undefined parts of the universe are open, not empty. They may be filled in later, as long as what is filled in agrees with what already exists (see §6).
