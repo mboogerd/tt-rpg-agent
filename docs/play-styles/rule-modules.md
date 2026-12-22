@@ -30,18 +30,19 @@ Changing a module later is a rule change like any other, and needs the consent d
 
 | Slot | Options | Default |
 |---|---|---|
+| The rule system as a whole | Any game ([how it is adopted](../game-master.md#10-hosting-any-rule-system)) | [Starter rules](starter-rules.md) |
 | Death of a player's character | §3 | None: the group chooses |
 | Turn order in a conflict | Fixed rotation or spotlight (core §9.2) | Fixed rotation |
 | How freely players may assume that something is there | [Default play §5.2](default-play.md#52-assuming-what-makes-sense) | Whatever makes sense in the scene |
 | Shaping the world during play | [Shared world-building](shared-world-building.md) | Off |
 
-New slots and modules are added when groups need them. Describing characters with numbers instead of words is a likely next one.
+New slots and modules are added when groups need them.
 
 ## 3. Death
 
 **The question:** what happens when a player's character reaches zero health?
 
-There is no default. The options below are inspired by existing games and adapted to this system's dice and health, so they are not exact copies of those rules.
+There is no default. The options below are inspired by existing games and adapted to the dice of core §8 and the starter rules, so they are not exact copies of those rules.
 
 | Module | Inspired by | Who decides | Can a character die against the player's wish? |
 |---|---|---|---|

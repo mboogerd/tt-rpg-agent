@@ -2,6 +2,8 @@
 
 Status: draft. This is how a table plays unless it chooses otherwise: classic tabletop play in the spirit of D&D and Daggerheart, with an agent as the game master. It builds on the [target specification](../target-spec.md), called "the core" here. "Core §8" means section 8 of that document. Core §9, the turn loop, is still in [PR 5](https://github.com/mboogerd/tt-rpg-agent/pull/5).
 
+How the game master thinks and judges, in this or any other style, is described in [the game master's process](../game-master.md).
+
 Combining play with shaping the world during play is a separate, optional style, described in [shared world-building](shared-world-building.md). It is off here.
 
 Sections or points marked **(proposed)** are not agreed yet. §12 lists what is agreed and the choices that are still open.
@@ -40,6 +42,7 @@ Most questions have a default. Only the premise and the rule for death need an a
 | What is in, even if unusual? What is out, and must not appear? | Both lists empty |
 | What happens when a character could die? ([options](rule-modules.md#3-death)) | None: the group chooses, at the latest before the first real danger |
 | How should the game master sound? For example grim, light or fast | Follows from the premise |
+| Which rule system do we play with? | The [starter rules](starter-rules.md) |
 | Which optional rules are on? Turn order, shared world-building | Fixed rotation, off |
 | How freely may players assume that something is there? (§5.2) | Whatever makes sense in the scene |
 | Who are the characters? (§6) | Each player makes one, with help |
@@ -134,20 +137,7 @@ Players do decide details of their own character's past, if these fit the agreem
 
 ## 6. Characters (proposed)
 
-A player's character has:
-
-- **a concept** in one sentence, and something they want;
-- **three strengths and one weakness**, in words, such as "picks locks" or "can't stay quiet";
-- **what they carry**;
-- **six health**.
-
-A strength that clearly applies makes an attempt one step easier, and a weakness one step harder. Only one strength counts per attempt. These are established facts like any other, so the normal limit of two steps (core §8.7) still holds. A strength must be specific: "good at everything" is not one.
-
-An attempt that would become easier than Easy simply succeeds, unless danger is medium or high. One that would become harder than Extreme cannot work this way until the situation changes. This also stops endless retries, because every repeat is normally a step harder.
-
-When a character has achieved something important, the player can add a strength or replace the weakness. The group and the game master settle this between sessions.
-
-Other characters have strengths and weaknesses too. Their health is 1 (ordinary), 3 (tough) or 6 (formidable).
+A player's character has a concept in one sentence, something they want, and what they carry. How abilities, health and growth are described depends on the rule system. The [starter rules](starter-rules.md) use a few words and six health.
 
 ## 7. What an attempt can do (proposed)
 
@@ -167,36 +157,16 @@ Core §8.1 says that an attempt causes a few small, predefined kinds of change. 
 
 An attempt normally has one main effect, plus one for a cost or twist. Being captured is a condition. Against someone who resists it takes two steps, first held and then bound.
 
-### 7.2 Harm
+### 7.2 Harm and attacks
 
-| Harm | Health lost | Typical cause |
-|---|---|---|
-| Light | 1 | a fist, a short fall |
-| Serious | 2 | a sword, a dog's bite |
-| Severe | 3 | an ambush with a blade, a collapsing wall |
+The rule system says how much harm is done, who rolls and how characters recover. Two principles hold in every system:
 
-- Danger (core §8.7) caps the harm to a player's character: low allows light, medium serious and high severe.
-- Armour lowers one hit per scene by one level. A light hit then does nothing.
-- A few hours of quiet rest restore two health, and a safe night restores all. The world moves on meanwhile (§8).
+- A character is never harmed without a roll, a chance to respond, or an earlier choice to accept the danger.
+- A fight does not have to end in death. Every opponent has a goal and a point at which they flee or yield, set before the fight and kept in their own character.
 
-### 7.3 When someone attacks a player's character
+### 7.3 When a player's character could die
 
-The player always rolls. The game master describes the attack, the player says how the character responds, and the referee sets the difficulty from the attacker and the response.
-
-- **Success:** the attack does no harm. With a cost, the character loses something else, such as footing or an item.
-- **Failure:** the attack lands. With a twist, something else also gets worse.
-
-An attacker who was not noticed makes the response one step harder. A character never loses health without either a roll or an earlier choice to accept the danger.
-
-Between two other characters, the referee makes one roll if the result is uncertain and matters.
-
-A fight does not have to end with someone at zero. Every opponent has a goal and a point at which they flee or yield, set before the fight and kept in their own character.
-
-### 7.4 At zero health
-
-An ordinary opponent is out of the fight, and whoever struck the blow says whether they live.
-
-What happens to a player's character is **up to the group**, and this specification sets no default. The group picks a [module for death](rule-modules.md#3-death) at setup, from sudden death at zero to dying only when the player wants it, or brings its own rule.
+What happens then is **up to the group**, and this specification sets no default. The group picks a [module for death](rule-modules.md#3-death) at setup, from sudden death at zero to dying only when the player wants it, or brings its own rule. If the rule system already has a rule for death, that is one of the options.
 
 ## 8. The world moves by itself (proposed)
 
@@ -250,17 +220,19 @@ When a story has ended, players can ask to see its hidden facts and rolls. That 
 
 ## 11. Example: the prison dungeon
 
+This example uses the starter rules.
+
 **Setup.** Two friends, playing Ash and Bo, choose "an escape from a prison", put harm to animals on the "out" list, and pick the *death move* module for death. Ash "picks locks" and "can't stay quiet". The game master prepares Jan, the guard, and a countdown called *the search*, with four steps: the guards wake, the cells are checked, the yard is searched, the gate is barred.
 
 | In play | What happens | See |
 |---|---|---|
 | Ash's player says, "I pull a splinter off the bench and work on the lock" | Nobody mentioned a bench, but a cell can have one. It is now there, and the attempt goes ahead | §5.2 |
 | Bo's player says, "I take the spare key from under the straw" | That would settle the challenge. Bo feels around and finds only damp straw, and can try something else | §5.2 |
-| The lock itself | Hard, but one step easier because Ash picks locks: Fair. It succeeds with a cost, a loud screech | §6 |
-| Jan swings a sword at Ash | Ash's player says "I duck behind the door" and rolls. It fails, so Ash loses two health | §7.2, §7.3 |
+| The lock itself | Hard, but one step easier because Ash picks locks: Fair. It succeeds with a cost, a loud screech | [Starter rules](starter-rules.md) |
+| Jan swings a sword at Ash | Ash's player says "I duck behind the door" and rolls. It fails, so Ash loses two health | [Starter rules](starter-rules.md) |
 | Ash says, "The captain sent me" | If Jan knows that the captain is dead, there is no roll. Jan's hand moves to the bell. If Jan does not know, a hidden roll decides | §9 |
 | Ash and Bo hide in the yard and sleep | The search moves on during the night and reaches the yard. The skip stops: "Boots on gravel, and a lantern swings your way" | §8.1 |
-| Ash falls to zero health, and the player gambles and loses | Ash dies. That is the rule this group chose, and play goes on | §7.4 |
+| Ash falls to zero health, and the player gambles and loses | Ash dies. That is the rule this group chose, and play goes on | §7.3 |
 | Both players find that this spoils the evening | They agree to undo it for this case: Ash wakes in chains instead. The next gamble still counts | §4 |
 | Instead, suppose only Bo's player wants that, and Ash's player prefers the death | No full consent, so Ash stays dead and the player makes a new character | §4.1 |
 
@@ -272,9 +244,9 @@ From Merlijn's answer the same day: players may assume that something is there a
 
 Later that day: how to handle death is up to the group and is not pre-defined. Options from existing games are offered as modules, to make deciding together easier.
 
-**Proposed.** Everything marked so, and the detailed steps that put the agreed points into practice. The numbers are untested.
+The rules of a particular game are not the core of the project. They are pluggable, and the game master's process is what has to be captured.
 
-**One choice that affects the feel of the game:** are characters described in words or numbers? Recommended: start with words that shift the difficulty (§6), and offer numeric traits as in D&D and Daggerheart as a module later.
+**Proposed.** Everything marked so, and the detailed steps that put the agreed points into practice. The numbers are untested.
 
 **What the core needs if this is accepted:**
 
