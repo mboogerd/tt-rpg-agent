@@ -19,7 +19,7 @@ The limits are part of the fun. A locked door matters because nobody can wish it
 | Role | Does | Does not |
 |---|---|---|
 | **Setup group** (one person or more) | Makes the table agreement (§3) before play | Keep any special power once play starts |
-| **Player** | Decides what their own character says, tries, feels and remembers | Decide facts about the world, or results |
+| **Player** | Decides what their own character says, tries, feels and remembers | Decide results, or facts about the world beyond what §5.2 allows |
 | **Game master** (agent) | Runs everything else, as referee, narrator and the other characters | Decide what a player's character thinks or does, or change the agreement |
 
 The game master is one voice to the players, but has three separate jobs. The **referee** guards the facts and rules on attempts. The **narrator** tells the story and cannot change facts. **Character agents** play the other characters, each knowing only what that character knows (core §4).
@@ -40,7 +40,8 @@ Every question has a default, so a table can start after answering only the firs
 | What is in, even if unusual? What is out, and must not appear? | Both lists empty |
 | How dangerous is it? *Gentle*, *standard* or *harsh* (§7.4) | Standard |
 | How should the game master sound? For example grim, light or fast | Follows from the premise |
-| Which optional rules are on? Turn order, player details (§5.2), shared world-building | Fixed rotation, suggested details, off |
+| Which optional rules are on? Turn order, shared world-building | Fixed rotation, off |
+| How freely may players assume that something is there? (§5.2) | Whatever makes sense in the scene |
 | Who are the characters? (§6) | Each player makes one, with help |
 
 ### 3.2 What the game master prepares (proposed)
@@ -100,24 +101,36 @@ Software still checks every rule. A bent rule is recorded as an agreed exception
 The game master describes what the characters perceive and ends where a player can act. The player says what their character does. The referee rules on it (core §8), the result is settled, and only then is it narrated.
 
 - **Asking is free.** "What do I see?" is answered with what the character perceives or would know. Looking closer may be an attempt.
-- **Exploring fills in the world.** What lies behind a door is defined when play gets there. It follows from the place, what is established, and the agreement. The player finds it and does not define it.
+- **Exploring fills in the world.** What lies behind a door is defined when play gets there. It follows from the place, what is established, and the agreement. The player finds it and does not define it, apart from the small assumptions of §5.2.
 - **No single right answer.** The referee judges any plan on its merits, also one that nobody prepared for.
 - **A failure changes something.** The story does not get stuck on one failed roll: time passes, someone notices, or another way appears.
 - **Everyone gets a turn.** Outside conflict, the game master invites players who have not acted for a while.
 - **Characters against each other (proposed).** An attempt against another player's character needs that player's agreement first, including on what is at stake.
 
-### 5.2 Details from players (proposed)
+### 5.2 Assuming what makes sense
 
-Core §8.4 lets players introduce small details as facts, unless a table switches this off. In this style the player **suggests** and the game master **decides**: "Is there a loose stone in the wall?"
+Players may assume that something is there and act on it, because it makes sense in the scene, even if the game master never mentioned it: "I grab a torch from the wall and hold it to the straw." They do not have to ask first or step out of the story. This is ordinary play, not a meta-move.
 
-- The bounds of core §8.4 still apply. Within them, the game master leans towards yes.
-- If it is uncertain and matters, the game master can ask for a roll.
-- A no is told as what the character perceives: "You feel along the wall, but nothing gives." It does not reveal whether a hidden fact was the reason.
-- A detail opens a possibility. It does not by itself make the next attempt easier, and cannot be added after a roll to change its result.
+- **It has to make sense.** A guardroom has stools and mugs. It does not have a cannon.
+- **It must not break the scene or the game.** An assumption cannot settle the challenge by itself or contradict an established fact. The other bounds of core §8.4 apply too.
+- **The game master goes along with it.** What fits becomes an established fact without comment, and play continues with the action.
 
-A table can choose another setting: **stated**, where core §8.4 applies unchanged, or **off**, where only the game master adds details. With shared world-building switched on, the setting becomes *stated*, unless the table says otherwise.
+Suggested handling of the harder cases (proposed):
 
-Players do decide details of their own character's past, if these fit the agreement and the facts. A past that would help in the current challenge counts as a suggestion.
+- **It almost fits.** The game master offers the nearest version within the story: "There is no torch, but a lantern hangs by the door."
+- **It does not fit, or a hidden fact is in the way.** The player hears what the character finds: "You reach for a torch, but the bracket is empty." This does not reveal whether a secret was the reason. The player can then choose another action, at no cost.
+- **It is uncertain and matters.** The game master can ask for a roll.
+- **It comes after a roll.** An assumption cannot change a result that is already there.
+
+How much freedom suits the game depends on the group, so it is a setup question (§3.1). A table can choose:
+
+| Setting | What it means |
+|---|---|
+| **Assume what makes sense** (default) | As described above |
+| **Ask first** | The player asks whether something is there, and the game master decides |
+| **Only the game master** | Players use only what has been described |
+
+Players do decide details of their own character's past, if these fit the agreement and the facts. A past that would help in the current challenge is treated like any other assumption.
 
 ## 6. Characters (proposed)
 
@@ -248,8 +261,9 @@ When a story has ended, players can ask to see its hidden facts and rolls. That 
 
 | In play | What happens | See |
 |---|---|---|
-| Ash's player asks, "Is there a loose stone?" | It fits an old wall, so yes. Using it is a separate attempt | §5.2 |
-| Ash picks the lock | Hard, but one step easier because Ash picks locks: Fair. It succeeds with a cost, a loud screech | §6 |
+| Ash's player says, "I pull a splinter off the bench and work on the lock" | Nobody mentioned a bench, but a cell can have one. It is now there, and the attempt goes ahead | §5.2 |
+| Bo's player says, "I take the spare key from under the straw" | That would settle the challenge. Bo feels around and finds only damp straw, and can try something else | §5.2 |
+| The lock itself | Hard, but one step easier because Ash picks locks: Fair. It succeeds with a cost, a loud screech | §6 |
 | Jan swings a sword at Ash | Ash's player says "I duck behind the door" and rolls. It fails, so Ash loses two health | §7.2, §7.3 |
 | Ash says, "The captain sent me" | If Jan knows that the captain is dead, there is no roll. Jan's hand moves to the bell. If Jan does not know, a hidden roll decides | §9 |
 | Ash and Bo hide in the yard and sleep | The search moves on during the night and reaches the yard. The skip stops: "Boots on gravel, and a lantern swings your way" | §8.1 |
@@ -261,13 +275,14 @@ When a story has ended, players can ask to see its hidden facts and rolls. That 
 
 **Agreed.** From Merlijn's message of 2026-12-22: the style resembles D&D and Daggerheart. The game master is an agent, set up before play by a person or a group. After setup there is meta-play only when play itself isn't pleasing. Play stays within the constraints, unless the whole group exceptionally consents to bend a rule, in one case or consistently. This style has its own specification.
 
+From Merlijn's answer the same day: players may assume that something is there and act on it when it makes sense in the context, without an explicit meta turn, as long as it does not break the play or the scene. How much freedom there is depends on the group.
+
 **Proposed.** Everything marked so, and the detailed steps that put the agreed points into practice. The numbers are untested.
 
 **Choices that affect the feel of the game most:**
 
-1. **Do players suggest details, or state them?** Recommended: suggest, with the game master deciding (§5.2). This narrows the default of core §8.4 for this style.
-2. **When can a player's character die?** Recommended: standard, where death is the player's own choice or gamble (§7.4).
-3. **Are characters described in words or numbers?** Recommended: words that shift the difficulty (§6). The alternative is numeric traits as in D&D and Daggerheart, which are more familiar and give finer steps, but need more bookkeeping.
+1. **When can a player's character die?** Recommended: standard, where death is the player's own choice or gamble (§7.4).
+2. **Are characters described in words or numbers?** Recommended: words that shift the difficulty (§6). The alternative is numeric traits as in D&D and Daggerheart, which are more familiar and give finer steps, but need more bookkeeping.
 
 **What the core needs if this is accepted:**
 
