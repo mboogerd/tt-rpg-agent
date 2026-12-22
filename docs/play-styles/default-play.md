@@ -115,7 +115,7 @@ Core §8.4 lets players introduce small details as facts, unless a table switche
 - A no is told as what the character perceives: "You feel along the wall, but nothing gives." It does not reveal whether a hidden fact was the reason.
 - A detail opens a possibility. It does not by itself make the next attempt easier, and cannot be added after a roll to change its result.
 
-A table can choose another setting: **stated**, where core §8.4 applies unchanged, or **off**, where only the game master adds details.
+A table can choose another setting: **stated**, where core §8.4 applies unchanged, or **off**, where only the game master adds details. With shared world-building switched on, the setting becomes *stated*, unless the table says otherwise.
 
 Players do decide details of their own character's past, if these fit the agreement and the facts. A past that would help in the current challenge counts as a suggestion.
 
