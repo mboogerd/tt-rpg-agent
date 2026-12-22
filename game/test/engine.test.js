@@ -147,3 +147,77 @@ test("travel only through open ways and known places", async () => {
   assert.equal(W.applyEffects(w, [{ type: "move", who: "pc", to: "nowhere" }]).length, 1);
   assert.equal(W.applyEffects(w, [{ type: "give", what: "key", to: "pc" }]).length, 1, "Jan is in another place");
 });
+
+// Jan goes into the corridor and stays there; the player waits in the cell.
+async function apart(over = {}) {
+  const w = await world();
+  Object.assign(w.entities.jan, { at: "corridor", lastActed: 1, intends: "call Ash in", ...over });
+  w.beat = 3;
+  return w;
+}
+const waits = (noticed = []) => ({ kind: "just_happens", result: result("You wait.", [{ type: "time", amount: "minutes" }], noticed) });
+
+test("someone behind a door reacts, and what they saw is remembered", async () => {
+  const a = fake({ referee: [waits([{ who: "jan", sees: "a shout", reacts: true }])], character: [{ says: "Come!", does: "", intends: "eat" }], narrator: ["n"] });
+  const { world: after } = await play(a, await apart({ lastActed: 3 }), "I shout");
+  assert.match(a.seen[1].prompt, /just beyond cell door \(locked\)/);
+  assert.match(a.seen[2].prompt, /Jan \(not in sight.*says exactly: "Come!"/);
+  assert.ok(after.knows.jan.some((k) => k.text === "Saw: a shout"));
+  assert.equal(after.entities.jan.intends, "eat");
+});
+
+test("someone nearby who is quiet too long takes the initiative, also when the referee expects nothing", async () => {
+  const w = await apart();
+  w.entities.cell.exits[0].state = w.entities.corridor.exits[0].state = "closed";
+  const a = fake({ referee: [waits([{ who: "jan", sees: "nothing", reacts: false }])], character: [{ says: "", does: "opens the door", effects: [{ type: "move", who: "jan", to: "cell" }] }], narrator: ["n"] });
+  const { world: after } = await play(a, w, "I wait");
+  assert.match(a.seen[1].prompt, /You had in mind: call Ash in[^]*3 exchanges since/);
+  assert.equal(after.entities.jan.at, "cell");
+  assert.match(a.seen[2].prompt, /Jan comes to where the character is/);
+});
+
+test("nobody far away, or unmet, takes the initiative", async () => {
+  for (const over of [{ at: null }, { lastActed: 0 }]) {
+    const a = fake({ referee: [waits()], narrator: ["n"] });
+    await play(a, await apart(over), "I wait");
+    assert.deepEqual(a.seen.map((s) => s.role), ["referee", "narrator"]);
+  }
+});
+
+test("a remark about the wait makes that person act next", async () => {
+  const a = fake({ referee: [{ kind: "out_of_story", say: "Fair.", nudge: "jan" }, { kind: "just_happens", result: result("You sit.") }], character: [{ says: "Well?" }], narrator: ["n"] });
+  const { world: w } = await play(a, await apart({ lastActed: 3 }), "Shouldn't Jan be back?");
+  const { world: after } = await play(a, w, "I sit");
+  assert.equal(a.seen.filter((s) => s.role === "character").length, 1);
+  assert.equal(after.entities.jan.overdue, undefined);
+});
+
+test("the referee may repeat the player's words, but not speak for someone else", async () => {
+  const noticed = [{ who: "jan", sees: "a question", reacts: true }];
+  const mine = { kind: "just_happens", result: result('You ask: "What is that hum, Jan?" It\'s cold, and Jan\'s eyes narrow at the captain\'s name.', [], noticed) };
+  for (const theirs of ['Jan says, "Those are only old timbers."', "'That? That's the guests, Master Ash.' He looks away."]) {
+    const bad = { kind: "just_happens", result: result(theirs, [], noticed) };
+    const a = fake({ referee: [bad, mine], character: [{ says: "The guests." }], narrator: ["n"] });
+    await play(a, await world(), 'I ask: "What is that hum, Jan?"');
+    assert.deepEqual(a.seen.map((s) => s.role), ["referee", "referee", "character", "narrator"]);
+  }
+});
+
+test("secrets stay in view however long the story gets, and the prompt does not grow without end", async () => {
+  const w = await world();
+  for (let i = 0; i < 300; i++) W.addFact(w, { about: i % 2 ? "cell" : null, text: `detail ${i}` });
+  const facts = W.relevantFacts(w);
+  assert.ok(facts.some((f) => f.text === "SECRET-FACT"));
+  assert.ok(facts.length < 80);
+});
+
+test("people and groups in the telling become characters, who decide who they are when they first act", async () => {
+  const w = { ...(await world()), unrecorded: { input: "", text: "t" } };
+  const met = await remember(fake({ remember: [{ people: [{ name: "The guests", looks: "pale", group: true }, { name: "Jan" }] }] }), w);
+  assert.equal(met.entities.the_guests.group, true);
+  assert.equal(Object.values(met.entities).filter((e) => e.name === "Jan").length, 1);
+  const a = fake({ referee: [{ kind: "just_happens", result: result("You bow.", [], [{ who: "the_guests", sees: "a bow", reacts: true }]) }], character: [{ does: "lean in", become: { want: "to be fed", brief: "old hosts" } }], narrator: ["n"] });
+  const { world: after } = await play(a, met, "I bow");
+  assert.match(a.seen[1].prompt, /a group of characters/);
+  assert.equal(after.entities.the_guests.want, "to be fed");
+});

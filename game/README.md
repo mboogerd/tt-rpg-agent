@@ -19,15 +19,21 @@ The engine only needs two functions from outside, `agents.json(role, prompt)` an
 | Understand, find who answers, settle | Referee | Everything |
 | Check the form, roll, apply effects | Code | Everything |
 | Fill in a place on arrival | Inventor | Everything except the player's words |
-| React, at most one character per exchange | That character | Only their own knowledge and what they perceive |
+| Act, at most one character per exchange: who noticed something, or who has been quiet for too long. Also from just out of sight, such as behind a door | That character | Only their own knowledge, intentions and what they perceive |
 | Move the plans of others as time passes | Code | |
 | Tell | Narrator | Only what can be perceived. No secrets, motives, beliefs or hidden rolls |
 | Record facts, claims, knowledge and promises | Record keeper | The text just told, while the player reads |
 | Every five exchanges: summary, promises, plans, laws | Story keeper | Everything |
 
+Only a character's own agent chooses their words: a ruling in which the referee speaks for someone goes back once. A group that acts together, such as the guests of an inn, is one character.
+
+Every secret stays in view of the referee and the inventor. Of the open facts they see those about what is near and the latest ones.
+
 Most exchanges take two or three calls before the player sees text.
 
 `src/world.js` holds the state and the list of effects. An illegal effect, such as walking through a locked door, goes back to the agent once with the reason, and is otherwise dropped.
+
+"Look behind the screen" shows the forms, the hidden rolls, and how long each question to Claude took.
 
 ## Where it differs from the specifications
 

@@ -92,7 +92,7 @@ function addPerson(w, p, at) {
   const id = slug(p.id || p.name, w.entities);
   const h = [1, 3, 6].includes(p.health) ? p.health : 1;
   w.entities[id] = {
-    id, kind: "person", name: str(p.name, 80) || "Someone", looks: str(p.looks, 300), brief: str(p.brief), at,
+    id, kind: "person", group: p.group ? true : undefined, name: str(p.name, 80) || "Someone", looks: str(p.looks, 300), brief: str(p.brief), at,
     want: str(p.want, 200), fear: str(p.fear, 200), wrong_about: str(p.wrong_about, 200), manner: str(p.manner, 200),
     wont: str(p.wont, 200), yields_when: str(p.yields_when, 200), attitude: ATTITUDES.includes(p.attitude) ? p.attitude : "neutral",
     health: h, maxHealth: h, conditions: [], lastActed: 0,
@@ -100,6 +100,13 @@ function addPerson(w, p, at) {
   list(p.knows).forEach((t) => learn(w, id, t, "background"));
   list(p.carries).forEach((t) => addThing(w, typeof t === "string" ? { name: t } : t, id, false));
   return id;
+}
+
+// Someone the telling introduced. Who they are inside is decided when they first act.
+export function meet(w, p, at) {
+  const name = slug(p?.name);
+  if (!p?.name || Object.values(w.entities).some((e) => slug(e.name) === name)) return;
+  addPerson(w, { name: p.name, looks: p.looks, group: p.group }, at);
 }
 
 export function addPlan(w, p) {
@@ -132,6 +139,22 @@ export function placeOf(w, id) {
   let e = w.entities[id];
   while (e && e.kind !== "place" && !seen.has(e.id)) { seen.add(e.id); e = w.entities[e.at]; }
   return e?.kind === "place" ? e.id : null;
+}
+
+// The way between two places that touch, or null. What happens beyond it may be heard, even when it is shut.
+export const wayTo = (w, from, to) => w.entities[from]?.exits?.find((x) => x.to === to && x.state !== "hidden") || null;
+
+// What an agent needs to know of the recorded facts: every secret, however old, then what is near, then the latest.
+export function relevantFacts(w) {
+  const near = new Set([PC, pc(w).at, ...inside(w, pc(w).at).map((e) => e.id), ...inside(w, PC).map((e) => e.id)]);
+  const open = w.facts.filter((f) => !f.hidden);
+  const keep = new Set([
+    ...w.facts.filter((f) => f.hidden && f.origin !== "plan"),
+    ...w.facts.filter((f) => f.hidden && f.origin === "plan").slice(-10),
+    ...open.filter((f) => near.has(f.about)).slice(-35),
+    ...open.slice(-25),
+  ]);
+  return w.facts.filter((f) => keep.has(f));
 }
 
 export function route(w, from, to) {

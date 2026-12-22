@@ -55,13 +55,16 @@ export async function play(agents, world, input, hooks = {}) {
   // Understand, find who answers, and settle what each result of the dice would mean.
   step("referee");
   const threat = w.threat;
-  const { form: f, problems } = await ask(agents, "referee", P.refereePrompt(w, input, { threat, deathMove: w.glory }), (form) => checkRuling(w, form, threat));
+  const { form: f, problems } = await ask(agents, "referee", P.refereePrompt(w, input, { threat, deathMove: w.glory }), (form) => [...checkRuling(w, form, threat), ...speaksForOthers(form, input)]);
   forms.push({ role: "Referee", form: f, problems });
   if (!f || !KINDS.includes(f.kind)) throw new Error("The referee gave no usable ruling. Try again, or say it another way.");
 
   if (f.kind === "ask_player" || f.kind === "out_of_story") {
     const text = String(f.say || "").trim() || "…";
-    if (f.kind === "out_of_story") W.applyEffects(w, f.result?.effects);
+    if (f.kind === "out_of_story") {
+      W.applyEffects(w, f.result?.effects);
+      if (w.entities[f.nudge]?.kind === "person" && f.nudge !== W.PC) w.entities[f.nudge].overdue = true;
+    }
     const done = finish(w, input, text, forms, null, true);
     return { ...done, aside: true, wish: f.kind === "out_of_story" ? String(f.wish || "").trim() : "" };
   }
@@ -104,11 +107,12 @@ export async function play(agents, world, input, hooks = {}) {
   if (W.pc(w).at !== placeBefore) told.push(`The character is now in: ${W.here(w).name}. Describe it.`);
 
   // The world moves by itself.
+  const timePassed = (w.elapsed || 0) > 0;
   W.movePlans(w).forEach((s) => told.push(`Something can be noticed, as far as it fits this place: ${s}`));
 
   // Someone who noticed may act, from their own view only.
-  const actor = whoReacts(w, result.noticed);
-  if (actor && f.kind !== "cannot") {
+  const actor = f.kind === "cannot" ? null : whoActs(w, result.noticed, timePassed);
+  if (actor) {
     step("character");
     await react(agents, w, actor, forms, told);
   }
@@ -153,30 +157,52 @@ async function sketch(agents, w, forms) {
   W.fillPlace(w, id, form?.place || {});
 }
 
-function whoReacts(w, noticed) {
-  const able = arr(noticed).filter((n) => {
-    const p = w.entities[n?.who];
-    return p?.kind === "person" && p.id !== W.PC && p.health > 0 && W.placeOf(w, p.id) === W.pc(w).at && n.sees;
-  });
-  // Everyone who noticed remembers it; at most one acts before the player does again.
-  able.forEach((n) => W.learn(w, n.who, `Saw: ${n.sees}`));
-  return able.filter((n) => n.reacts || w.mode === "conflict").sort((a, b) => Number(!!b.reacts) - Number(!!a.reacts) || (w.entities[a.who].lastActed || 0) - (w.entities[b.who].lastActed || 0))[0];
+// Finds who acts now: someone who noticed and has a reason to, or else someone nearby who has been quiet for too long.
+// Nearby means in the same place or just beyond a way out of it. At most one acts before the player does again.
+function whoActs(w, noticed, timePassed) {
+  const at = W.pc(w).at;
+  const people = Object.values(w.entities).filter((p) => p.kind === "person" && p.id !== W.PC && p.health > 0);
+  const saw = new Map(arr(noticed).filter((n) => n?.sees && people.some((p) => p.id === n.who)).map((n) => [n.who, n]));
+  saw.forEach((n) => W.learn(w, n.who, `Saw: ${n.sees}`));
+  const quiet = (p) => w.beat + 1 - (p.lastActed || 0);
+  const near = people.filter((p) => p.at === at || W.wayTo(w, at, p.at)).sort((a, b) => quiet(b) - quiet(a));
+  const actor = near.find((p) => p.overdue)
+    || near.find((p) => saw.get(p.id)?.reacts)
+    || (w.mode === "conflict" && near.find((p) => p.at === at && saw.has(p.id)))
+    || near.find((p) => p.lastActed && quiet(p) >= (timePassed ? 2 : 3));
+  return actor ? { who: actor.id, sees: saw.get(actor.id)?.sees || "Nothing new.", since: actor.lastActed ? quiet(actor) : 0 } : null;
 }
 
-async function react(agents, w, { who, sees }, forms, told) {
+// Words in a ruling that the player did not say are someone else's, and only their own agent may choose those.
+function speaksForOthers(f, input) {
+  const plain = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const said = plain(input);
+  const results = f.kind === "roll" ? [f.roll?.success, f.roll?.failure] : [f.result];
+  const spoken = results.some((r) => arr(r?.noticed).some((n) => n?.reacts)
+    && [...String(r.perceived || "").matchAll(/["“”«]([^"“”»]{12,})["“”»]|(?<![\p{L}\p{N}])[‘']([^‘’'](?:[^‘’']|['’](?=\p{L})){12,})[’'](?!\p{L})/gu)].some((m) => !said.includes(plain(m[1] || m[2]))));
+  return spoken ? ['"perceived" contains words spoken by another character; leave them out, because that character answers for themselves'] : [];
+}
+
+async function react(agents, w, { who, sees, since }, forms, told) {
   const p = w.entities[who];
   const limits = { actor: who };
-  const { form } = await ask(agents, "character", P.characterPrompt(w, who, sees), (f) => W.applyEffects(W.clone(w), f.effects, limits));
+  const { form } = await ask(agents, "character", P.characterPrompt(w, who, sees, since), (f) => W.applyEffects(W.clone(w), f.effects, limits));
   if (!form) return;
   forms.push({ role: p.name, form });
   p.lastActed = w.beat + 1;
+  delete p.overdue;
+  p.intends = String(form.intends || "").slice(0, 300);
+  if (!p.want && form.become) for (const k of ["brief", "want", "fear", "wrong_about", "manner", "wont", "yields_when"]) p[k] = String(form.become[k] || "").slice(0, 300);
   const wasHere = p.at;
   const failed = W.applyEffects(w, form.effects, limits);
   if (failed.length) forms.push({ role: "Refused by the software", form: failed });
-  if (form.does) told.push(`${p.name}: ${form.does}${failed.length ? " (but it does not succeed)" : ""}`);
-  if (form.says) { told.push(`${p.name} says exactly: "${form.says}"`); W.learn(w, who, `I said: ${form.says}`); }
+  const together = wasHere === W.pc(w).at;
+  const from = together ? "" : ` (not in sight, but beyond ${W.wayTo(w, W.pc(w).at, wasHere)?.via || "the way"}; tell only what can be perceived from here)`;
+  if (form.does) told.push(`${p.name}${from}: ${form.does}${failed.length ? " (but it does not succeed)" : ""}`);
+  if (form.says) { told.push(`${p.name}${from} says exactly: "${form.says}"`); W.learn(w, who, `I said: ${form.says}`); }
   if (form.thinks) W.learn(w, who, `I thought: ${form.thinks}`);
-  if (p.at !== wasHere) told.push(`${p.name} leaves.`);
+  if (together && p.at !== wasHere) told.push(`${p.name} leaves.`);
+  if (!together && p.at === W.pc(w).at) told.push(`${p.name} comes to where the character is.`);
   if (form.attack?.how && p.at === W.pc(w).at) {
     w.threat = { by: who, how: String(form.attack.how), level: ["light", "serious", "severe"].includes(form.attack.level) ? form.attack.level : "light" };
     w.mode = "conflict";
@@ -246,9 +272,10 @@ export async function remember(agents, world) {
   const { input, text } = w.unrecorded;
   const { form: f } = await ask(agents, "remember", P.rememberPrompt(w, input, text), () => []);
   if (f) {
-    arr(f.facts).slice(0, 8).forEach((x) => W.addFact(w, { about: x?.about, text: x?.text, origin: x?.origin === "claim" ? "claim" : "narrator" }));
+    arr(f.facts).slice(0, 4).forEach((x) => W.addFact(w, { about: x?.about, text: x?.text, origin: x?.origin === "claim" ? "claim" : "narrator" }));
     arr(f.learned).slice(0, 6).forEach((t) => W.learn(w, W.PC, t));
     W.applyEffects(w, arr(f.things).slice(0, 4).map((t) => ({ type: "thing", name: t?.name, brief: t?.brief })));
+    arr(f.people).slice(0, 3).forEach((p) => W.meet(w, p, W.pc(w).at));
     arr(f.promises).slice(0, 2).forEach((t) => t && w.promises.push({ id: `p${w.promises.length + 1}`, text: String(t), status: "open", made: w.beat, touched: w.beat }));
     const mark = (ids, fn) => arr(ids).forEach((id) => w.promises.filter((p) => p.id === id).forEach(fn));
     mark(f.touched, (p) => { p.touched = w.beat; });

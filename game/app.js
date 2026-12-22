@@ -32,12 +32,19 @@ let ctl = null, turn = null; // the call under way, and the player's exchange it
 const agents = {
   // Quick answers matter at the table, so agents think briefly. Growing a world may take longer.
   options: (role) => ({ cache: false, signal: ctl?.signal, ...(role === "remember" ? { modelTier: "quick" } : { effort: role === "setup" ? "medium" : "low" }) }),
-  async json(role, prompt) { return (await sample()).json(prompt, this.options(role)); },
+  async json(role, prompt) { return timed(role, async () => (await sample()).json(prompt, this.options(role))); },
   async text(role, prompt, onText) {
-    const r = await (await sample())(prompt, { ...this.options(role), onText: ({ text }) => onText?.(text) });
-    return r.text;
+    return timed(role, async (first) => (await (await sample())(prompt, { ...this.options(role), onText: ({ text }) => { first(); onText?.(text); } })).text);
   },
 };
+
+// How long each question to Claude took, in milliseconds, failed ones included.
+let calls = [];
+async function timed(role, ask) {
+  const start = performance.now(), call = { role }, since = () => Math.round(performance.now() - start);
+  calls.push(call);
+  try { return await ask(() => { call.first ??= since(); }); } finally { call.ms = since(); }
+}
 async function sample() {
   const s = await window.claude?.use("sample");
   if (!s) throw new Error("Claude can't be reached from here. Open this page on claude.ai while signed in.");
@@ -164,10 +171,13 @@ function drawBeat(b) {
   if (screen) {
     const d = el("details"); d.append(el("summary", "", "Behind the screen"));
     if (b.roll) d.append(el("pre", "", `${b.roll.hidden ? "Hidden roll" : "Roll"}: ${b.roll.action || ""}\n${b.roll.light} light + ${b.roll.dark} dark = ${b.roll.total} against ${b.roll.target} (${b.roll.level}, danger ${b.roll.danger || "none"}): ${R.OUTCOME_WORDS[b.roll.outcome]}`));
+    if (b.timing) d.append(el("pre", "", `Waited ${sec(b.timing.firstText)} for the first words, ${sec(b.timing.total)} in all${b.timing.notes > 500 ? `, of which ${sec(b.timing.notes)} for notes on the exchange before` : ""}\n${b.timing.calls.map((c) => `${c.role}: ${sec(c.ms)}`).join("\n")}`));
     (b.forms || []).forEach((f) => { d.append(el("div", "", f.role), el("pre", "", JSON.stringify(f.form, null, 2))); });
     log.append(d);
   }
 }
+
+const sec = (ms) => `${(ms / 1000).toFixed(1)} s`;
 
 function rollLine(r) {
   const d = el("div", "roll");
@@ -205,6 +215,8 @@ function choice(title, options, signal) {
 async function exchange(input, run) {
   if (busy) return;
   setBusy(true, STEPS.narrator);
+  const sent = performance.now();
+  let firstText = 0, choosing = 0, notes = 0;
   const log = $("log"), own = (turn = new AbortController());
   const said = input && el("p", "said", input), told = el("div", "told");
   if (said) log.append(said);
@@ -213,6 +225,8 @@ async function exchange(input, run) {
   try {
     if (world.unrecorded && !recording) record();
     if (recording) { $("status").textContent = "The game master finishes a note…"; await recording; }
+    notes = Math.round(performance.now() - sent);
+    calls = [];
     if (own.signal.aborted) throw { code: "cancelled" };
     ctl = own;
     const start = world; // recording may have added to it
@@ -220,13 +234,16 @@ async function exchange(input, run) {
       onStep: (s) => { $("status").textContent = STEPS[s]; },
       onRoll: (x) => { const line = rollLine(x); parts.push(line); log.append(line); bottom(); },
       onText: (t) => {
+        firstText ||= Math.round(performance.now() - sent - choosing);
         const near = log.scrollHeight - log.scrollTop - log.clientHeight < 120;
         if (!told.isConnected) log.append(told);
         told.textContent = t;
         if (near) bottom();
       },
-      chooseDeath: () => choice("Before it gets dangerous: what happens if your character could die?", Object.entries(R.DEATH).map(([k, d]) => [k, d.name, d.text]), own.signal),
+      chooseDeath: async () => { const asked = performance.now(); const k = await choice("Before it gets dangerous: what happens if your character could die?", Object.entries(R.DEATH).map(([k, d]) => [k, d.name, d.text]), own.signal); choosing = performance.now() - asked; return k; },
     });
+    // What the player waited for: until the first words, until the last, and per question. The death choice is the player's own time.
+    r.beat.timing = { firstText, total: Math.round(performance.now() - sent - choosing), notes, calls: calls.slice() };
     const saved = await store.saveBeat(id, start, r.world, r.beat).then(() => true, () => false);
     world = r.world; beats.push(r.beat);
     parts.forEach((p) => p?.remove?.());
