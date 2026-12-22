@@ -6,12 +6,13 @@ This document builds on the [target specification](../target-spec.md), mainly pr
 
 ## 1. What the module changes
 
-In default play, a person or group sets up the game master before play. After that, everyone plays within what was set, and a rule only budges when the whole group exceptionally agrees. This module keeps all of that and changes one thing: chosen players may keep defining the world during play, as a normal part of the game.
+In default play, a person or group sets up the game master before play. After that, everyone plays within what was set, and a rule only budges when the whole group exceptionally agrees. This module keeps all of that and makes one main change: chosen players may keep defining the world during play, as a normal part of the game.
 
 | | Default play | With this module |
 |---|---|---|
 | Who defines the world after setup | The game master, as players explore | The game master, and the players who may shape |
 | Meta play | An exception, when play isn't pleasing | A normal move |
+| Small details from players | Suggested, and the game master decides (default play §5.2) | Stated as facts, within the bounds of §8.4 of the target spec |
 | Prepared facts nobody has heard | Stand | Can give way to a player's idea (§5) |
 | Optional rules | Change by consent of the whole group | Can be changed by those who may shape, between scenes (§6) |
 | Dice, difficulty and costs | As in §8 of the target spec | The same |
@@ -80,9 +81,9 @@ What was established stays true, but its meaning can change. A rumour can turn o
 |---|---|---|
 | Optional rules, such as turn order or whether players may introduce details | Those who may shape | Between scenes |
 | A law of the world that was set by shaping | Those who may shape | Between scenes, if nothing that happened depended on it |
-| Everything else, including who may shape and the premise | The whole group, as in default play | As in default play |
+| Everything else, including who may shape and the premise | The whole group | As in default play §4 |
 
-A change works from now on and does not reopen earlier results. The right of any player to add something to the "out" list at any time comes from default play and applies here unchanged. No arrangement in §2 overrides it.
+A change works from now on and does not reopen earlier results. The right of any player to add something to the "out" list at any time comes from default play (§4) and applies here unchanged. No arrangement in §2 overrides it.
 
 ## 7. Examples from the prison dungeon
 
