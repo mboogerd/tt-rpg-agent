@@ -24,7 +24,7 @@ These come from the roadmap (core loop, context builder, rulings, agentic simula
 | Q3 | Apply a turn atomically | Every tool | One transaction: events, ruling, closed ranges, new facts, validators |
 | Q4 | Reject an illegal state | Hard guardrails | Exclusion constraint: same identity, same single-valued dimension, overlapping time |
 | Q5 | Where has this actor been? | Actor trace (§3.3), recaps | One identity's associations in space, ordered by valid range |
-| Q6 | What does this actor believe? | Agentic simulation (§4) | Own belief rows, else the true facts it knows about |
+| Q6 | What does this actor believe? | Agentic simulation (§4) | The last thing it learned, from own belief rows or known facts, even if no longer true |
 | Q7 | What was true then, and what did we think was true before the retcon? | Referee, consistency checks | `valid @> beat` and `tx @> seq` |
 | Q8 | Zoom out and in | Context builder | `ltree` ancestors (`@>`) and descendants (`<@`) |
 | Q9 | Have we ruled on something like this before? | Referee (case law) | Full text plus vector similarity over the bare action, and tags |
@@ -32,6 +32,8 @@ These come from the roadmap (core loop, context builder, rulings, agentic simula
 | Q11 | What time is it, and has X happened yet? | Clocks, schedules, rest | Bounds per beat from durations and pins; "undecided" asks the referee to pin |
 | Q12 | Did this happen before that, across actors? | NPC agents, parallel play, meetings | `order_of()`: before, after, same or unordered, via timeline steps and links |
 | Q13 | Is this a refinement or a retcon? | Crystallisation, narration | `refines()`: the new value lies inside the old one |
+| Q14 | Who is wrong about what? | NPC agents, narrator | Compare an actor's `belief` with `fact`; changes nobody noticed leave beliefs stale (§6) |
+| Q15 | Whose turn is it, and which rolls stay hidden? | Turn loop | Turn state on `stretch` (§4), `ruling.hidden` (§7) |
 
 Further questions that need no new structure: what happened here recently (events by `place_id`), which dimensions and archetypes are used most (event log, for promotion up the ladder), where partitions in two dimensions disagree (join one identity's associations across dimensions; mismatches are story hooks).
 
@@ -100,6 +102,11 @@ erDiagram
         bigint timeline_id FK
         text mode "free, governed, skip"
         bigint unit_ticks "round or turn length"
+        text regime "exploration, conflict"
+        text order_rule "swappable, rotation by default"
+        bigint next_actor_id "whose turn"
+        int round
+        text ends_when
     }
     BEAT {
         bigint n PK "story order"
@@ -172,6 +179,8 @@ erDiagram
         bigint actor_id FK
         bigint association_id FK
         text how "witnessed, told, inferred"
+        bigint learned_beat
+        bigint ended_beat "saw it end"
     }
     RULE {
         bigint id PK "constraint"
@@ -187,6 +196,8 @@ erDiagram
         smallint difficulty
         text outcome "success with cost, twist"
         jsonb cost
+        jsonb changes "each with how it can be noticed"
+        bool hidden "player not told"
     }
 
     TIMELINE ||--o{ STRETCH : "runs in"
@@ -224,7 +235,7 @@ erDiagram
 | Association | `association` | One identity in one partition (or with a range of numeric values) of one dimension, with a brief and the quote it rests on |
 | Perspective | `association.believer_id`, `knowledge` | See §6 |
 | Constraint | `rule` | Template name and parameters, or a reference to agent-written code; proposed, locked or retired |
-| Rulings log | `ruling` | Bare action, difficulty, outcome (success, success with cost, failure with twist, failure), cost, tags, embedding |
+| Rulings log | `ruling` | Bare action, difficulty, outcome (success, success with cost, failure with twist, failure), cost, structured changes, hidden flag, tags, embedding |
 | Archetypes, gaps | `archetype`, `gap` | Crystallisation templates; things the vocabulary could not yet express |
 
 Three modelling choices go slightly beyond the spec and are worth agreeing on:
@@ -253,11 +264,13 @@ Beats also get a global number in creation order. That number is one linear exte
 | governed | combat in rounds, a dungeon crawl in 10-minute turns | exact, set by the subsystem and the costs of rulings |
 | skip | "we sleep until morning", travel montage | one beat with a coarse range (5–7 hours); its costs are applied at once |
 
+**A governed stretch also holds the turn state.** Its `regime` is exploration or conflict. In a conflict, `order_rule` names a swappable rule that answers "who is next?" from who takes part, who has acted and how the last attempt turned out. The default is `rotation`; a spotlight rule that hands the turn over on a failure or a cost can be added without touching the rest of the loop. `next_actor_id`, `round` and `ends_when` say whose turn it is and what ends the stretch. Code opens, advances and closes stretches; the referee only answers the factual questions they depend on (who wants to stop this, and can they?).
+
 The view `beat_time` derives, for every beat, the earliest and latest tick it can be, by propagating pins forwards and backwards through durations and links. This is a *simple temporal network*; the propagation is Bellman-Ford style, cheap at our sizes. A link gives unpinned timelines bounds too: once Jan's nodding off is linked before the lock screeching, it can be no later than 00:20.
 
 **Clock time ossifies on demand.** When something depends on the clock ("has the 02:00 guard change happened?") the answer is *yes* if the earliest possible time is past it, *no* if the latest is before it, and otherwise *undecided*: the referee pins a beat ("Ash shouted until the bell struck the quarter"), and the answer follows. A pin must keep every beat's range non-empty; one that does not (dawn at 01:00 after at least five hours of hiding) is rejected, or handled as a retcon. Q11 and Q12 in the example walk through all of this.
 
-Ticks are 64-bit in-world seconds, enough for the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³). A split party simply gets a timeline per group; flashbacks are beats linked before existing ones.
+Ticks are 64-bit in-world seconds, enough for the scale ladder from a scene (10² s) to the lifetime of a universe (10¹⁷ s is under 2⁶³). The MVP runs everyone on one shared timeline, so what an actor learned last is always well defined. Later, a split party simply gets a timeline per group; flashbacks are beats linked before existing ones.
 
 **Two ranges per fact.** `valid` is the beats during which it holds in the world. `tx` is between which events this row was the record.
 
@@ -270,7 +283,7 @@ A tool call (move, travel, attempt, meta-move) does this, in one database transa
 
 1. Load the slice of state the tool needs (Q1, Q2 shape queries).
 2. Append the events: the player's attempt, the referee's ruling, the resulting state changes.
-3. Close and open fact rows. Advance to a new beat, with the cost as its duration where time is tracked.
+3. Close and open fact rows, and record who noticed each change (§6). Advance to a new beat, with the cost as its duration where time is tracked.
 4. Run the validators for the rules that cover the touched dimensions. The universal ones are already enforced by the database (the exclusion constraint is deferred to commit, so intermediate steps may briefly overlap).
 5. Commit, or roll back and return the violation to the referee, who turns it into a ruling and the narrator into story.
 
@@ -292,11 +305,21 @@ Each actor's agent should see only what that actor knows (spec §4). Copying the
 
 - **True things an actor knows** are links in `knowledge` (actor, association, when, how: witnessed, told, inferred). When an event happens in a place, the tool layer adds links for everyone present.
 - **False or partial beliefs** are ordinary association rows with `believer_id` set. Ash believing the key is in the armoury is one row. It is checked by the same exclusion constraint, per believer, so an actor cannot believe the key is in two places at once.
-- **An actor's view** (`belief` view) is its own belief rows, else the true facts it knows about. This is what the agent for that actor gets as context.
+- **An actor's view** (`belief` view) is the last thing it learned about an identity in a dimension, until it learns otherwise. This is what the agent for that actor gets as context.
+
+**Beliefs go stale, not blank.** When Ash slips out of the cell unseen, nothing is written for Jan, and Jan still believes Ash is in the cell. If the view showed known facts only while they are true, the belief would vanish, which would tip Jan's agent off that something changed. Four cases follow (Q14):
+
+- *Not noticed*: nothing is written; the old belief stands.
+- *Saw the fact end* (Jan finds the cell empty): `knowledge.ended_beat` is set, and Jan has no belief on the matter until learning or concluding something new.
+- *Noticed the new fact*: the actor's own belief row about it, if any, is closed, and a `knowledge` link to the new fact is added.
+- *Noticed part of it* (a screech somewhere near the cells), or drew a conclusion: an own belief row, as vague as what was noticed.
+
+A refinement does not reach actors who did not notice it: they keep the vaguer fact. A retcon removes the old fact from every view, so it must also link whoever knew it to the corrected row.
 
 ## 7. Prose, case law and search
 
 - **Prose (tier 1)** is the `body` of narration and utterance events, with a full-text index and an optional embedding. It is binding for nothing, but searchable, so crystallisation can find "what did we say about the armoury door".
+- **Hidden rulings** (`ruling.hidden`), such as failing to notice a trap, are logged like any other, but the player is not told there was a roll, and the narrator's context leaves out both the roll and what was missed.
 - **Case law** is the `ruling` table. The referee looks up precedent by the *bare* action (not the player's pitch), combining vector similarity, full text and tags. Similar actions in similar circumstances should get similar difficulty and costs.
 - Embeddings are produced asynchronously after commit, so they never slow down a turn.
 

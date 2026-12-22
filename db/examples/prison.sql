@@ -187,7 +187,7 @@ where f.identity_id = iid('Ash') and f.dimension_id = did('space') order by lowe
 
 -- ===========================================================================
 -- Q6. Beliefs. Ash thinks the key hangs in the armoury. Ash does know Jan is a sergeant.
--- An actor's view = its own belief rows, else the true rows it knows about.
+-- An actor's view (belief) = the last thing it learned, from its own belief rows or true rows it knows about.
 -- ===========================================================================
 \echo '--- Q6 what Ash believes'
 insert into event (beat, role, kind, body) values (now_beat(), 'narrator', 'narration',
@@ -198,16 +198,10 @@ insert into knowledge (actor_id, association_id, learned_beat, learned_seq, how)
   select iid('Ash'), id, now_beat(), cur_seq(), 'told' from fact
   where identity_id = iid('Jan') and dimension_id = did('member of Harbour Watch');
 
-create view belief as   -- per actor: own beliefs override known truths about the same identity and dimension
-  select b.believer_id as actor_id, b.* from association b where b.believer_id is not null and upper_inf(b.tx)
-  union all
-  select k.actor_id, f.* from knowledge k join fact f on f.id = k.association_id
-  where not exists (select 1 from association b where b.believer_id = k.actor_id and upper_inf(b.tx)
-                      and b.identity_id = f.identity_id and b.dimension_id = f.dimension_id and b.valid && f.valid);
 select i.name as about, d.name as dimension, p.name as partition, b.brief
 from belief b join identity i on i.id = b.identity_id join dimension d on d.id = b.dimension_id
 left join partition p on p.id = b.partition_id
-where b.actor_id = iid('Ash') and b.valid @> now_beat();
+where b.actor_id = iid('Ash');
 
 -- ===========================================================================
 -- Q7. Retcon: the referee rules that Jan was in the yard from the start, not the guardroom.
@@ -337,3 +331,70 @@ insert into association (identity_id, dimension_id, value, quote, single, valid,
   from association where id = :vague_id;
 commit;
 select value, quote from fact where dimension_id = did('headcount');
+
+-- ===========================================================================
+-- Q14. Beliefs go stale instead of blank. Jan saw Ash in the corridor. Ash slips out unseen,
+-- so Jan still believes 'corridor'. (Everyone shares the party timeline here, as in the MVP.)
+-- ===========================================================================
+\echo '--- Q14a Jan did not see Ash leave: truth and belief differ'
+insert into knowledge (actor_id, association_id, learned_beat, learned_seq)
+  select iid('Jan'), id, now_beat(), cur_seq() from fact
+  where identity_id = iid('Ash') and dimension_id = did('space') and valid @> now_beat();
+create view ash_whereabouts as
+  select (select p.name from fact f join partition p on p.id = f.partition_id
+            where f.identity_id = iid('Ash') and f.dimension_id = did('space') and f.valid @> now_beat()) as truth,
+         (select p.name from belief b join partition p on p.id = b.partition_id
+            where b.actor_id = iid('Jan') and b.identity_id = iid('Ash') and b.dimension_id = did('space')) as jan_believes;
+begin;
+insert into event (beat, actor_id, role, kind, payload) values (now_beat(), iid('Ash'), 'player', 'move', '{"to": "guardroom"}');
+select advance(4, 20, 20, 'Ash slips into the guardroom') as beat \gset
+update association set valid = int8range(lower(valid), now_beat())
+  where identity_id = iid('Ash') and dimension_id = did('space') and believer_id is null and upper_inf(valid) and upper_inf(tx);
+insert into association (identity_id, dimension_id, partition_id, single, valid, tx, source_seq)
+  values (iid('Ash'), did('space'), pid('space','guardroom'), true, from_now(), from_seq(), cur_seq());
+commit;
+select * from ash_whereabouts;
+
+\echo '--- Q14b Jan looks and finds the corridor empty: no belief about where Ash is'
+insert into event (beat, actor_id, role, kind) values (now_beat(), iid('Jan'), 'npc', 'look');
+update knowledge k set ended_beat = now_beat() from association a
+  where a.id = k.association_id and k.actor_id = iid('Jan') and a.identity_id = iid('Ash') and a.dimension_id = did('space') and k.ended_beat is null;
+select * from ash_whereabouts;
+
+\echo '--- Q14c Jan concludes that Ash fled to the armoury: a false belief of Jan''s own'
+insert into association (identity_id, dimension_id, partition_id, brief, believer_id, single, valid, tx, source_seq)
+  values (iid('Ash'), did('space'), pid('space','armoury'), 'where else could they go', iid('Jan'), true, from_now(), from_seq(), cur_seq());
+select * from ash_whereabouts;
+
+\echo '--- Q14d Jan sees Ash in the guardroom: the own belief is closed, the truth is linked'
+begin;
+insert into event (beat, actor_id, role, kind) values (now_beat(), iid('Jan'), 'npc', 'look');
+select advance(4, 20, 20, 'Jan steps into the guardroom doorway') as beat \gset
+update association set valid = int8range(lower(valid), now_beat())
+  where believer_id = iid('Jan') and identity_id = iid('Ash') and dimension_id = did('space') and upper_inf(valid) and upper_inf(tx);
+insert into knowledge (actor_id, association_id, learned_beat, learned_seq)
+  select iid('Jan'), id, now_beat(), cur_seq() from fact
+  where identity_id = iid('Ash') and dimension_id = did('space') and valid @> now_beat();
+commit;
+select * from ash_whereabouts;
+
+-- ===========================================================================
+-- Q15. Turn state. Jan wants to stop Ash and can: conflict opens, and after Ash's turn
+-- the rotation passes to Jan. A hidden ruling is recorded but marked as not to be shown.
+-- ===========================================================================
+\echo '--- Q15 a conflict stretch with a turn order, and a hidden ruling'
+begin;
+insert into event (beat, actor_id, role, kind, body) values (now_beat(), iid('Ash'), 'player', 'attempt', 'I snatch the key from his belt.');
+insert into stretch (timeline_id, mode, unit_ticks, regime, order_rule, participants, next_actor_id, ends_when, brief, created_seq)
+  values (1, 'governed', 6, 'conflict', 'rotation', array[iid('Ash'), iid('Jan')], iid('Ash'),
+          'nobody can act on another, or one calm round', 'the struggle for the key', cur_seq());
+-- the rotation rule: the next participant, back to the first after the last
+update stretch set next_actor_id = coalesce(participants[array_position(participants, next_actor_id) + 1], participants[1]),
+                   round = round + (array_position(participants, next_actor_id) = cardinality(participants))::int
+  where regime = 'conflict';
+insert into event (beat, role, kind, caused_by) values (now_beat(), 'referee', 'ruling', cur_seq());
+insert into ruling (seq, attempt_seq, action, difficulty, outcome, hidden, rationale, tags)
+  values (cur_seq(), cur_seq() - 1, 'notice a tripwire in passing', 3, 'failure', true, 'dark, and in a hurry', '{perception,trap}');
+commit;
+select s.regime, s.order_rule, s.round, i.name as next from stretch s join identity i on i.id = s.next_actor_id;
+select action, outcome, hidden from ruling where hidden;
