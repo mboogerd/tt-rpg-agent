@@ -32,13 +32,13 @@ Setup produces the **table agreement**: a short, readable text that every player
 
 ### 3.1 The questions
 
-Every question has a default, so a table can start after answering only the first.
+Most questions have a default. Only the premise and the rule for death need an answer from the group. Rules that depend strongly on the group are offered as [rule modules](rule-modules.md): the game master shows a few options from existing games and helps the group choose.
 
 | Question | Default (proposed) |
 |---|---|
 | What is this about? One or two sentences | The game master offers three ideas |
 | What is in, even if unusual? What is out, and must not appear? | Both lists empty |
-| How dangerous is it? *Gentle*, *standard* or *harsh* (§7.4) | Standard |
+| What happens when a character could die? ([options](rule-modules.md#3-death)) | None: the group chooses, at the latest before the first real danger |
 | How should the game master sound? For example grim, light or fast | Follows from the premise |
 | Which optional rules are on? Turn order, shared world-building | Fixed rotation, off |
 | How freely may players assume that something is there? (§5.2) | Whatever makes sense in the scene |
@@ -194,16 +194,9 @@ A fight does not have to end with someone at zero. Every opponent has a goal and
 
 ### 7.4 At zero health
 
-An ordinary opponent is out of the fight, and whoever struck the blow says whether they live. For a player's character, the danger level from setup decides:
+An ordinary opponent is out of the fight, and whoever struck the blow says whether they live.
 
-- **Gentle:** the character falls. They wake up later with a lasting consequence, such as captured, robbed or scarred.
-- **Standard:** the player chooses one of three:
-  - *Fall*, as in gentle.
-  - *Last stand*: one final action that succeeds cleanly, after which the character dies.
-  - *Gamble*: roll both dice. If the light die is higher, or on doubles, the character is back with two health (54%). Otherwise they die.
-- **Harsh:** the character dies, unless someone reaches them within one turn.
-
-The three choices are modelled on the death moves of [Daggerheart](https://www.daggerheart.com/srd).
+What happens to a player's character is **up to the group**, and this specification sets no default. The group picks a [module for death](rule-modules.md#3-death) at setup, from sudden death at zero to dying only when the player wants it, or brings its own rule.
 
 ## 8. The world moves by itself (proposed)
 
@@ -257,7 +250,7 @@ When a story has ended, players can ask to see its hidden facts and rolls. That 
 
 ## 11. Example: the prison dungeon
 
-**Setup.** Two friends, playing Ash and Bo, choose "an escape from a prison", put harm to animals on the "out" list, and keep standard danger. Ash "picks locks" and "can't stay quiet". The game master prepares Jan, the guard, and a countdown called *the search*, with four steps: the guards wake, the cells are checked, the yard is searched, the gate is barred.
+**Setup.** Two friends, playing Ash and Bo, choose "an escape from a prison", put harm to animals on the "out" list, and pick the *death move* module for death. Ash "picks locks" and "can't stay quiet". The game master prepares Jan, the guard, and a countdown called *the search*, with four steps: the guards wake, the cells are checked, the yard is searched, the gate is barred.
 
 | In play | What happens | See |
 |---|---|---|
@@ -267,7 +260,7 @@ When a story has ended, players can ask to see its hidden facts and rolls. That 
 | Jan swings a sword at Ash | Ash's player says "I duck behind the door" and rolls. It fails, so Ash loses two health | §7.2, §7.3 |
 | Ash says, "The captain sent me" | If Jan knows that the captain is dead, there is no roll. Jan's hand moves to the bell. If Jan does not know, a hidden roll decides | §9 |
 | Ash and Bo hide in the yard and sleep | The search moves on during the night and reaches the yard. The skip stops: "Boots on gravel, and a lantern swings your way" | §8.1 |
-| Ash falls to zero health, and the player gambles and loses | Ash dies. That is the rule, and play goes on | §7.4 |
+| Ash falls to zero health, and the player gambles and loses | Ash dies. That is the rule this group chose, and play goes on | §7.4 |
 | Both players find that this spoils the evening | They agree to undo it for this case: Ash wakes in chains instead. The next gamble still counts | §4 |
 | Instead, suppose only Bo's player wants that, and Ash's player prefers the death | No full consent, so Ash stays dead and the player makes a new character | §4.1 |
 
@@ -277,12 +270,11 @@ When a story has ended, players can ask to see its hidden facts and rolls. That 
 
 From Merlijn's answer the same day: players may assume that something is there and act on it when it makes sense in the context, without an explicit meta turn, as long as it does not break the play or the scene. How much freedom there is depends on the group.
 
+Later that day: how to handle death is up to the group and is not pre-defined. Options from existing games are offered as modules, to make deciding together easier.
+
 **Proposed.** Everything marked so, and the detailed steps that put the agreed points into practice. The numbers are untested.
 
-**Choices that affect the feel of the game most:**
-
-1. **When can a player's character die?** Recommended: standard, where death is the player's own choice or gamble (§7.4).
-2. **Are characters described in words or numbers?** Recommended: words that shift the difficulty (§6). The alternative is numeric traits as in D&D and Daggerheart, which are more familiar and give finer steps, but need more bookkeeping.
+**One choice that affects the feel of the game:** are characters described in words or numbers? Recommended: start with words that shift the difficulty (§6), and offer numeric traits as in D&D and Daggerheart as a module later.
 
 **What the core needs if this is accepted:**
 
