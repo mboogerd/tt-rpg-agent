@@ -236,6 +236,8 @@ The process can be carried out by several agents. [Code or agent](code-and-agent
 
 ## 13. How we know that it works
 
+The goal is not perfection, but an experience that is acceptably consistent and fun. Many situations have several good answers, so a test asks whether an answer is acceptable, not whether it is the expected one.
+
 - **Situations between the rules.** A collection of moments that no rulebook settles, like §11, with answers judged by experienced game masters.
 - **The swap test.** The same world and opening are played with different rule systems. The world, its characters and their reasoning should stay recognisable, while the feel of conflict changes.
 - **The return test.** After many sessions, players go back to an early place and character. Facts, manners and grudges should still hold.

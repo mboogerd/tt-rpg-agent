@@ -18,6 +18,8 @@ So the question is not "code or agent?" once per topic, but three separate quest
 
 Where all three are no, an agent is on its own, and a second agent can judge it when the stakes are high.
 
+**The bar is acceptable, not perfect.** An agent's evaluation is good enough when a reasonable game master could have given it, it stays consistent with what came before, and the game stays fun. Two agents may judge the same new case differently. What matters is that the answer, once given, holds from then on. Checks exist to catch the unacceptable, not to find the best answer.
+
 ## 2. Four ways to divide a task
 
 | Way | Who decides | Example |
@@ -135,23 +137,23 @@ Formal from the start, because everything else rests on it:
 
 Left as plain text at first, and made formal only when play shows the need: laws, attitudes, rulings beyond a searchable list, and signals about the players.
 
-The forms of steps 1, 3, 4 and 7 deserve the first experiments, since the quality of the whole depends on them. The test is simple: give the same situations to an agent several times, and see whether the forms agree with each other and with what a person would fill in.
+The forms of steps 1, 3, 4 and 7 deserve the first experiments, since the quality of the whole depends on them. The test is simple: give agents a range of situations, and see how often an answer is one that players would not accept.
 
 ### What a first small test showed
 
 On 22 December 2026, ten agents (two models, five runs each) filled in forms for the same 20 situations in the prison scene. For what players say, single fields matched the expected answer in 85 to 100% of cases, but a whole form was right in only 81% (mid-size model) and 72% (small model). For what the narrator says, vague words stayed vague and claims were kept apart from facts in every form.
 
-The test is small: one scene, and one author for the situations and the expected answers. Still, it suggests four changes to the forms:
+Matching one expected answer turned out to be the wrong measure, because most of the differences were between answers that a good game master could all give. Does a lie work against a direct order? Rolling and refusing are both fine. By a rereading of all 150 forms for what players say, only six recorded something a player would object to: "I lean on the door" became *force*. Even then no agent asked for a roll.
 
-1. **Separate reading from ruling.** Agents agreed well on what a player does and assumes, and less on what settles it. These should be two forms, filled in by different roles: the first by the reader, the second by the referee.
-2. **Name everything that matters, not one source.** In the letter example of §9, none of the ten agents named the law about written names, because the form had room for only one answer. The form should list all relevant facts, rules and laws first, and then say which one decides.
-3. **Make "other" the safe choice.** "I lean on the door" became *force* in six of ten forms. An action that does not clearly fit a listed word should be recorded as *other*, with the player's words.
-4. **Keep what a character claims apart from what a player assumes.** "The captain sent me" is a lie by the character, not an assumption by the player.
+So the agent's evaluation can generally be taken as it is. Two small improvements remain worthwhile:
 
-These changes have not been tested yet.
+1. **Make "other" the safe choice**, with the player's words, when an action does not clearly fit a listed word.
+2. **Leave room for more than one thing that matters.** In the letter example of §9, no agent named the law about written names, because the form had room for one answer. That is not wrong, but it misses what makes this world special.
+
+The test is small: one scene, and one author for the situations, the expected answers and the rereading.
 
 ## 11. Open questions
 
 - How often may the game master ask what a player means before it becomes annoying?
-- Which checks need a second agent, given the time they cost?
+- Which few checks are worth a second agent, given the time they cost?
 - Should a table be able to see the forms and records, for example to correct a wrong interpretation?
