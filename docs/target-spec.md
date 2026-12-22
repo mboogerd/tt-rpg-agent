@@ -147,3 +147,55 @@ Common constraints are drawn from a small library of templates (cardinality, exc
 - How are partitions over time handled: is "now" a partition, or a cursor that moves along the time dimension?
 - When an association's brief contradicts a constraint added later, which wins, and is that a retcon?
 - How do the primitives express costs and outcomes of attempts (the rulings model) — as constraints, or as a separate action primitive?
+
+## 8. Refereeing
+
+The referee rules on what actors attempt. It improvises the judgment (what is attempted, how hard it is, what the result means), while software enforces the consequences. §8.1–8.5 are agreed. §8.6 lists what is still a proposal.
+
+### 8.1 Rulings
+
+- **A ruling says what it costs, not just yes or no.** An attempt can end in success, success with a cost, failure, or failure with a twist.
+- **The bare action counts, not the pitch.** The referee judges what is done, to what, how and with what. Eloquence does not make an action easier.
+- **Attempts are free, effects are bounded.** A player can try anything, but one attempt can only cause a few small, predefined kinds of change. Every attempt costs something, such as time, noise or a resource, and repeating it gets harder.
+- **Rulings are case law.** Similar actions in similar circumstances get similar rulings. Correcting the past is an explicit, logged retcon, made out of character.
+
+### 8.2 Dice
+
+Dice decide uncertain results, and the referee interprets what the result means for the challenge at hand. It cannot overturn the dice.
+
+Dice are visible by default. A roll is hidden when seeing it would tell the player something their character cannot know. If a low roll is visible, "you find nothing" no longer sounds like "there is nothing". Always hidden are:
+
+- searching for or noticing something;
+- whether another character noticed the player's character, or believed them.
+
+For any other case, the referee decides before the roll whether it is hidden.
+
+### 8.3 Risk
+
+Risk is normally not stated. The narrator describes the scene clearly enough that danger is implied when there is one. The exception is severe danger that nothing in the story has signalled yet: the player then gets a clearer cue in the story before the roll.
+
+### 8.4 What players may introduce
+
+Players can introduce things into the scene ("there is a loose stone in the wall"). What they introduce becomes an established fact (§6). It must stay within these bounds:
+
+- It is small, plausible and part of the current scene.
+- It never solves the whole challenge.
+- It never contradicts an established fact.
+- It does not decide what another character thinks or has done.
+
+Each table can switch this off. No token is needed by default.
+
+> Unlike a meta-move (§5), this needs no privileged player, which is why the bounds are tight.
+
+### 8.5 What players are told
+
+Players see the state of the world and what their character can perceive, never what goes on inside another actor. The referee decides whether an NPC believes a lie, and the player is not told. A successful attempt to read someone is narrated with an outward sign clear enough to trust, such as a relieved face.
+
+### 8.6 Proposed, not yet agreed or tested
+
+- **Failed reads.** A failed attempt to read someone gives an ambiguous sign, and never states something false as fact. *(unconfirmed)*
+- **Before the roll.** An action the character would know is impossible is refused, with an offer of something that could work, and costs nothing. One that fails for a reason the character cannot know is played out at its normal cost, without revealing the reason. One that needs several steps is reduced to its first step. One with nothing at stake simply happens.
+- **Backing out.** After the clearer cue of §8.3, the player can back out for free.
+- **Difficulty.** The total of two twelve-sided dice must reach 8 (easy, 88% chance), 11 (fair, 72%), 14 (hard, 50%) or 18 (extreme, 25%). Recorded facts that help or hinder shift the level by at most two steps. Each repeat of a failed attempt is one step harder until the situation changes.
+- **Cost and twist.** One die is light and one is dark. If the dark die is higher, a success comes with a cost and a failure with a twist. Doubles are a clean success. The referee judges danger (low, medium or high) separately from difficulty, and danger limits how bad a cost or twist can be.
+- **Attempts as a primitive.** An answer to the last question of §7.6: an attempt is its own primitive, an event with a price and an uncertain result. Constraints say which states are legal, and check that the price was paid.
