@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Seed to story</title>
+<meta name="claude:search" content="A text role-playing game for one player with Claude as the game master. You give a small seed for a world, then explore and act by typing what your character does. A white story page sits beside a blue map that grows as you explore, with dice, a character sheet and saved games. Also: tabletop RPG, text adventure, interactive fiction, solo D&D.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+:root{color-scheme:light dark;--page:light-dark(#fff,#10151c);--ink:light-dark(#17202b,#e9edf2);--soft:light-dark(#5a6675,#9aa7b6);--line:light-dark(#d5dbe3,#2b3542);
+--map:light-dark(#1f6fb5,#123f6b);--on:#fff;--said:light-dark(#1a5c98,#8cc1f0);--red:light-dark(#c8321f,#ff8a73);--button:light-dark(#c8321f,#b83a28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.6 "Source Serif 4",Georgia,serif;overflow-x:clip}
+h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+button,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:8px 18px;border:1.5px solid currentColor;border-radius:3px;background:none;cursor:pointer}
+button.go{background:var(--button);border-color:var(--button);color:#fff}
+button.text{border-color:transparent;padding-inline:8px;text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+textarea,input[type=text]{width:100%;padding:10px 12px;border:1.5px solid var(--line);border-radius:3px;background:var(--page)}
+textarea{resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.soft{color:var(--soft);font-size:15px}
+.grid{background-color:var(--map);color:var(--on);background-image:linear-gradient(#ffffff24 1px,transparent 1px),linear-gradient(90deg,#ffffff24 1px,transparent 1px);background-size:24px 24px}
+
+#start{min-height:100%;display:grid;grid-template-rows:auto 1fr}
+#start header{padding:clamp(28px,6vw,72px) max(5vw,16px)}
+#start h1{font-size:clamp(34px,6vw,52px)}
+#start header p{max-width:52ch;margin:14px 0 0;font-size:19px}
+#start .body{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:clamp(24px,5vw,72px);padding:32px max(5vw,16px) 56px;max-width:1240px;width:100%}
+form{display:grid;gap:20px;align-content:start}
+label,legend{font-weight:600;display:block;margin-bottom:6px;padding:0}
+fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
+.pick{font-weight:400;display:grid;grid-template-columns:22px 1fr;gap:8px;margin:0;padding:6px 0;cursor:pointer;font-size:16px;line-height:1.4}
+.pick input{margin:3px 0;width:18px;height:18px;accent-color:var(--button)}
+details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+.seeds{display:grid;gap:8px;margin-top:10px}
+.seeds button{text-align:left;font-size:15px;line-height:1.4;border-color:var(--line)}
+#saved ul{list-style:none;padding:0;margin:14px 0 0}
+#saved li{border-top:1px solid var(--line);padding:10px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+#saved li button:first-child{border:0;padding:0;text-align:left;line-height:1.3}
+#saved b{font-family:"Young Serif",serif;font-weight:400;font-size:19px;display:block}
+
+#ready{max-width:760px;margin:auto;padding:clamp(28px,6vw,72px) max(5vw,16px);display:grid;gap:18px}
+#ready h1{font-size:clamp(34px,6vw,50px)}
+dl{margin:0;display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 18px}
+dt{font-weight:600}dd{margin:0}
+
+#game{height:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,34%);grid-template-rows:auto minmax(0,1fr) auto}
+#game>header{grid-column:1;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 16px 8px max(3vw,16px);border-bottom:1px solid var(--line)}
+#game>header h1{font-size:22px;overflow-wrap:anywhere}
+#log{grid-column:1;overflow-y:auto;padding:28px max(3vw,16px) 12px}
+#log>*{max-width:660px;margin:0 auto 20px}#log>.soft{text-align:center}
+.told{white-space:pre-wrap;overflow-wrap:anywhere}
+.said{color:var(--said);font-style:italic;white-space:pre-wrap;overflow-wrap:anywhere}
+.aside{border:1.5px dashed var(--line);padding:12px 16px;white-space:pre-wrap;font-size:16px}
+.roll{display:flex;gap:10px;align-items:center;font-size:16px}
+.die{width:42px;height:42px;flex:none;display:grid;place-items:center;font:400 19px "Young Serif",serif;clip-path:polygon(50% 0,79% 10%,98% 35%,98% 65%,79% 90%,50% 100%,21% 90%,2% 65%,2% 35%,21% 10%)}
+.die.l{background:#f2c94c;color:#17202b}.die.d{background:#17202b;color:#fff}
+:root[data-theme=dark] .die.d{background:#46586d}@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .die.d{background:#46586d}}
+.card{border:2px solid var(--red);padding:16px 18px;display:grid;gap:12px}
+.card h3{font-size:20px}.card button{text-align:left}.card small{display:block;font-size:14px;line-height:1.4;color:var(--soft)}
+#log details{font-size:14px}#log pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,monospace;margin:0 0 12px;max-height:340px;overflow:auto;padding:10px;background:light-dark(#f2f5f8,#18202a)}
+#say{grid-column:1;display:block;border-top:1px solid var(--line);padding:12px 16px 14px max(3vw,16px);background:var(--page)}
+#say .row{flex-wrap:nowrap;align-items:end}
+#input{min-height:48px;max-height:200px;resize:none}
+#status{min-height:26px;font-size:15px;color:var(--soft)}
+#side{grid-column:2;grid-row:1/4;overflow-y:auto;padding:20px;display:grid;gap:22px;align-content:start}
+#side h2{font-size:21px;margin-bottom:8px}
+#side p,#side ul{margin:0;padding:0;list-style:none;font-size:16px;line-height:1.45}
+#side li{padding:3px 0}
+#map{position:relative;height:290px}
+#map svg{position:absolute;inset:0;width:100%;height:100%}
+#map div{position:absolute;transform:translate(-50%,-50%);max-width:112px;padding:5px 9px;border:2px solid #fff;background:var(--map);font-size:13.5px;line-height:1.2;text-align:center;overflow-wrap:break-word}
+#map .now{background:#fff;color:#123f6b;font-weight:600;max-width:140px;font-size:15px}
+#map .new{border-style:dashed}
+.health{display:flex;gap:5px;margin:6px 0 10px}.health i{width:20px;height:20px;border:2px solid #fff;transform:rotate(45deg) scale(.72)}.health i.on{background:#fff}
+#side button{color:#fff;font-size:15px}#side .tools{display:flex;flex-wrap:wrap;gap:4px;margin-left:-8px}
+#toggle{display:none}
+@media(max-width:860px){#start .body{grid-template-columns:minmax(0,1fr)}
+ #game{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+ #toggle{display:block;flex:none}#side{display:none;grid-column:1;grid-row:2}
+ #game.side #side{display:grid}#game.side #log{display:none}}
+</style>
+</head>
+<body>
+<main id="start" hidden>
+  <header class="grid">
+    <h1>Seed to story</h1>
+    <p>Give the game master a small seed. It grows a world around it, and you play your way in by typing what your character does.</p>
+  </header>
+  <div class="body">
+    <form id="seedform">
+      <div>
+        <label for="seed">Your seed</label>
+        <textarea id="seed" rows="3" placeholder="A place, a mood, a question, one odd detail. Or leave it empty to be surprised."></textarea>
+        <div class="seeds" id="seeds"></div>
+      </div>
+      <div>
+        <label for="character">Your character (optional)</label>
+        <textarea id="character" rows="2" placeholder="Who are you, and what do you want?"></textarea>
+      </div>
+      <details id="more"><summary>Tone, limits and danger</summary>
+        <div style="display:grid;gap:18px;padding-top:8px">
+          <div><label for="tone">Tone</label><input type="text" id="tone" placeholder="Grim, light, eerie, fast"></div>
+          <div><label for="out">What must never appear</label><input type="text" id="out" placeholder="Separate with commas"></div>
+          <fieldset id="death"><legend>If your character could die</legend></fieldset>
+        </div>
+      </details>
+      <div class="row"><button class="go" id="make">Grow the world</button><button type="button" id="stopmake" hidden>Stop</button></div>
+      <p class="soft" id="makestatus" role="status" style="margin:0"></p>
+    </form>
+    <section id="saved"><h2>Your games</h2><p class="soft" id="nosaves">Loading…</p><ul id="games"></ul></section>
+  </div>
+</main>
+
+<main id="ready" hidden></main>
+
+<main id="game" hidden>
+  <header><h1 id="title"></h1><button id="toggle" aria-expanded="false">Map</button></header>
+  <div id="log" aria-live="polite"></div>
+  <form id="say">
+    <div id="status" role="status"></div>
+    <div class="row"><textarea id="input" rows="1" aria-label="What does your character do?" placeholder="What do you do?"></textarea>
+    <button class="go" id="send">Say</button><button type="button" id="stop" hidden>Stop</button></div>
+  </form>
+  <aside id="side" class="grid">
+    <section><h2 id="placename"></h2><div id="map"></div></section>
+    <section><h2 id="pcname"></h2><div class="health" id="health"></div><p id="pcconcept"></p></section>
+    <section><h2>You carry</h2><ul id="carry"></ul></section>
+    <section><h2>What you know</h2><ul id="known"></ul></section>
+    <section class="tools">
+      <button class="text" id="undo">Take back the last exchange</button>
+      <button class="text" id="copy">Copy the story</button>
+      <button class="text" id="screen" aria-pressed="false">Look behind the screen</button>
+      <button class="text" id="home">Other games</button>
+    </section>
+  </aside>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,43 @@
+# Seed to story: the first playable version
+
+A text game for one player. You give a small seed, the game master grows a world around it, and you explore by typing what your character does.
+
+It follows [the game master's process and the split between code and agents](https://github.com/mboogerd/tt-rpg-agent/pull/8), with the starter rules as its rule system. The aim is to find out by playing whether the process is acceptably consistent and fun. It is not the final architecture.
+
+## Running it
+
+- **To play:** the page is published as a private artifact on claude.ai. It asks Claude on the player's own account, so it needs no key or server.
+- **To change it:** `index.html` and `app.js` are the page, `src/` is the engine. There is no build step. Publish `index.html`, `app.js` and the files in `src/` as they are, with the capabilities `sample`, `db` and `user`.
+- **To test:** `npm test` (Node 22). The tests use prepared answers in place of Claude.
+
+The engine only needs two functions from outside, `agents.json(role, prompt)` and `agents.text(role, prompt, onText)`. A terminal or server version can therefore reuse it.
+
+## One exchange
+
+| Step | Who | What it sees |
+|---|---|---|
+| Understand, find who answers, settle | Referee | Everything |
+| Check the form, roll, apply effects | Code | Everything |
+| Fill in a place on arrival | Inventor | Everything except the player's words |
+| React, at most one character per exchange | That character | Only their own knowledge and what they perceive |
+| Move the plans of others as time passes | Code | |
+| Tell | Narrator | Only what can be perceived. No secrets, motives, beliefs or hidden rolls |
+| Record facts, claims, knowledge and promises | Record keeper | The text just told, while the player reads |
+| Every five exchanges: summary, promises, plans, laws | Story keeper | Everything |
+
+Most exchanges take two or three calls before the player sees text.
+
+`src/world.js` holds the state and the list of effects. An illegal effect, such as walking through a locked door, goes back to the agent once with the reason, and is otherwise dropped.
+
+## Where it differs from the specifications
+
+| Specification | Here | Why |
+|---|---|---|
+| The referee picks a cost or twist after the roll | It fills in all four results before the roll | Saves a call, and the dice cannot be explained away |
+| One agent proposes ideas, another judges them | One inventor weighs three ideas | Saves a call |
+| Postgres with an event log | One JSON world per game, plus a log of exchanges | Enough for one player, and nothing to install |
+| Plans move at the end of a scene or during a skip | They move as time adds up | Simple to do in code |
+| Every opponent acts in turn in a conflict | One reacts per exchange, taking turns | Keeps the pace up |
+| Bending a rule needs the whole group | With one player: a confirmation, or taking back the last exchange | [Default play §4.3](https://github.com/mboogerd/tt-rpg-agent/pull/8) |
+
+Not built: more players, other rule systems, shared world-building, growing a character, and the pacing signals about the player.

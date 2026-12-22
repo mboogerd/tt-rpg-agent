@@ -1,0 +1,149 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as W from "../src/world.js";
+import * as R from "../src/rules.js";
+import { setup, open, play, remember, chooseFate } from "../src/engine.js";
+
+const FORM = {
+  title: "Cell", premise: "A prison.", tone: "grim", language: "English", time: "night", laws: ["A written name gives power"],
+  character: { name: "Ash", concept: "a thief", looks: "thin", want: "out", strengths: ["picks locks"], weakness: "loud", carries: ["splinter"] },
+  place: { id: "cell", name: "Cell", brief: "Damp.", things: [{ id: "loose_stone", name: "loose stone", hidden: true }],
+    people: [{ id: "jan", name: "Jan", looks: "a guard", brief: "SECRET-BRIEF", want: "SECRET-WANT", manner: "curt", health: 1, carries: [{ id: "key", name: "iron key" }] }],
+    exits: [{ name: "Corridor", hint: "dark", via: "cell door", state: "locked" }] },
+  plans: [{ id: "search", name: "Search", who: "guards", want: "order", steps: [{ change: "SECRET-STEP", sign: "a bell", reaches: "anywhere" }, { change: "b", sign: "", reaches: "none" }] }],
+  secrets: ["SECRET-FACT"], opening: "The bell rings.",
+};
+const result = (perceived, effects = [], noticed = []) => ({ perceived, effects, noticed });
+
+// Plays back prepared answers per role, and keeps the prompts.
+function fake(script) {
+  const seen = [];
+  const next = (role, prompt) => {
+    seen.push({ role, prompt });
+    const a = script[role]?.shift();
+    if (a === undefined) throw new Error(`no answer left for ${role}`);
+    return a;
+  };
+  return { seen, json: async (r, p) => next(r, p), text: async (r, p, on) => { const t = next(r, p); on?.(t); return t; } };
+}
+const world = async (over = {}) => ({ ...(await setup(fake({ setup: [structuredClone(FORM)] }), { seed: "x" })), ...over });
+const dice = (...n) => () => n.shift();
+const told = { narrator: ["Told."] };
+
+test("setup builds a consistent world", async () => {
+  const w = await world();
+  assert.equal(W.here(w).name, "Cell");
+  assert.equal(w.entities.key.at, "jan");
+  assert.equal(w.entities.corridor.sketched, false);
+  assert.equal(w.entities.loose_stone.known, false);
+});
+
+test("the narrator never receives secrets", async () => {
+  const a = fake({ narrator: ["Hi."] });
+  await open(a, await world());
+  assert.doesNotMatch(a.seen[0].prompt, /SECRET|loose stone|iron key/);
+});
+
+test("a locked door cannot be walked through, and the referee gets one chance to correct", async () => {
+  const w = await world();
+  const bad = { kind: "just_happens", result: result("You walk out", [{ type: "move", who: "pc", to: "corridor" }]) };
+  const good = { kind: "cannot", result: result("Locked.") };
+  const a = fake({ referee: [bad, good], ...structuredClone(told) });
+  const { world: after } = await play(a, w, "I walk out");
+  assert.equal(W.pc(after).at, "cell");
+  assert.match(a.seen[1].prompt, /no open way/);
+
+  const b = fake({ referee: [bad, bad], ...structuredClone(told) });
+  const { world: still } = await play(b, w, "I walk out");
+  assert.equal(W.pc(still).at, "cell");
+  assert.match(b.seen.at(-1).prompt, /Not all of this came about/);
+});
+
+const pick = (extra = {}) => ({ kind: "roll", reading: { action: "pick the lock" }, roll: {
+  level: "hard", shifts: [{ why: "picks locks", by: 1 }], danger: "medium", hidden: false,
+  success: result("Click.", [{ type: "exit", from: "cell", to: "corridor", state: "closed" }, { type: "move", who: "pc", to: "corridor" }]),
+  cost: { perceived: "It screeches.", effects: [{ type: "time", amount: "hours" }] },
+  failure: result("Stuck."), twist: { perceived: "A cut.", effects: [{ type: "harm", who: "pc", level: "severe" }] }, ...extra } });
+
+test("success at a cost: dice, effects, a new place, a moving plan, in that order", async () => {
+  const w = await world();
+  const a = fake({ referee: [pick()], inventor: [{ place: { brief: "Long and dark.", exits: [], hidden: ["SECRET-NEW"] } }], ...structuredClone(told) });
+  const { world: after, beat } = await play(a, w, "I pick the lock", { die: dice(5, 6), chooseDeath: async () => "taken" });
+  assert.equal(beat.roll.level, "fair");
+  assert.equal(beat.roll.outcome, "success_cost");
+  assert.equal(W.here(after).name, "Corridor");
+  assert.equal(after.agreement.death, "taken");
+  assert.deepEqual(a.seen.map((s) => s.role), ["referee", "inventor", "narrator"]);
+  assert.match(a.seen[2].prompt, /a bell/);
+  assert.doesNotMatch(a.seen[2].prompt, /SECRET/);
+  assert.equal(W.pc(w).at, "cell", "the caller's world is untouched");
+});
+
+test("danger caps harm", async () => {
+  const a = fake({ referee: [pick()], ...structuredClone(told) });
+  const { world: after } = await play(a, await world(), "I pick the lock", { die: dice(1, 2), chooseDeath: async () => "taken" });
+  assert.equal(W.pc(after).health, 4);
+});
+
+test("a character sees only their own view, and an attack waits for the player's response", async () => {
+  const w = await world();
+  const swing = { thinks: "PRIVATE", says: "Oi!", does: "raises a club", effects: [{ type: "move", who: "pc", to: "cell" }], attack: { how: "swings", level: "serious" } };
+  const a = fake({ referee: [{ kind: "just_happens", result: result("You spit.", [], [{ who: "jan", sees: "a spit", reacts: true }]) }], character: [swing, swing], narrator: ["n"] });
+  const { world: w2 } = await play(a, w, "I spit");
+  const jan = a.seen.filter((s) => s.role === "character");
+  assert.doesNotMatch(jan[0].prompt, /SECRET-FACT|SECRET-STEP|a thief/);
+  assert.equal(w2.threat.by, "jan");
+  assert.equal(w2.mode, "conflict");
+  assert.equal(W.pc(w2).health, 6);
+  assert.doesNotMatch(a.seen.at(-1).prompt, /PRIVATE/);
+
+  const dodge = { kind: "roll", roll: { level: "fair", danger: "low", success: result("Missed."), failure: result("Hit.") } };
+  const b = fake({ referee: [{ kind: "just_happens", result: result("I dodge") }, dodge], narrator: ["n"] });
+  const { world: w3 } = await play(b, w2, "I duck", { die: dice(3, 2), chooseDeath: async () => "move" });
+  assert.equal(W.pc(w3).health, 4);
+  assert.equal(w3.threat, null);
+});
+
+test("remembering stores claims apart from facts, and promises", async () => {
+  const w = { ...(await world()), unrecorded: { input: "", text: "t" } };
+  const after = await remember(fake({ remember: [{ facts: [{ text: "the captain is leaving", origin: "claim" }], learned: ["x"], things: [{ name: "stool" }], promises: ["the scar"] }] }), w);
+  assert.equal(after.facts.at(-1).origin, "claim");
+  assert.equal(after.entities.stool.at, "cell");
+  assert.equal(after.promises[0].status, "open");
+  assert.equal(after.unrecorded, undefined);
+});
+
+test("zero health follows the chosen module", async () => {
+  const w = await world({ threat: { by: "jan", how: "stabs", level: "serious" } });
+  W.pc(w).health = 2; w.agreement.death = "move";
+  const hit = { kind: "roll", roll: { level: "fair", danger: "low", success: result("a"), failure: result("b") } };
+  const { world: down } = await play(fake({ referee: [hit], ...structuredClone(told) }), w, "I duck", { die: dice(3, 2) });
+  assert.equal(down.dying, "move");
+  const { world: up } = await chooseFate(fake({ narrator: ["n"] }), down, "risk", { die: dice(9, 3) });
+  assert.equal(W.pc(up).health, 2);
+  const { world: dead } = await chooseFate(fake({ narrator: ["n"] }), down, "risk", { die: dice(3, 9) });
+  assert.equal(dead.ended, true);
+});
+
+test("the dice match the odds in the spec", () => {
+  const odds = Object.fromEntries(R.LEVELS.map((l) => {
+    let n = 0;
+    for (let a = 1; a <= 12; a++) for (let b = 1; b <= 12; b++) n += R.roll(l, dice(a, b)).success;
+    return [l, Math.round((n / 144) * 100)];
+  }));
+  assert.deepEqual(odds, { easy: 88, fair: 72, hard: 50, extreme: 25 });
+});
+
+test("a character cannot open a locked way without something that opens it", async () => {
+  const w = await world();
+  const e = { type: "exit", from: "cell", to: "corridor", state: "open" };
+  assert.equal(W.applyEffects(W.clone(w), [e], { actor: "jan" }).length, 1);
+  assert.deepEqual(W.applyEffects(W.clone(w), [{ ...e, with: "key" }], { actor: "jan" }), []);
+});
+
+test("travel only through open ways and known places", async () => {
+  const w = await world();
+  assert.deepEqual(W.applyEffects(w, [{ type: "exit", from: "cell", to: "corridor", state: "open" }, { type: "move", who: "pc", to: "corridor" }]), []);
+  assert.equal(W.applyEffects(w, [{ type: "move", who: "pc", to: "nowhere" }]).length, 1);
+  assert.equal(W.applyEffects(w, [{ type: "give", what: "key", to: "pc" }]).length, 1, "Jan is in another place");
+});
