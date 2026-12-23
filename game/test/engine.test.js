@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import * as W from "../src/world.js";
 import * as R from "../src/rules.js";
-import { setup, open, play, remember, chooseFate } from "../src/engine.js";
+import { setup, open, play, remember, chooseFate } from "../src/game.js";
 
 const FORM = {
   title: "Cell", premise: "A prison.", tone: "grim", language: "English", time: "night", laws: ["A written name gives power"],
@@ -106,7 +106,7 @@ test("a character sees only their own view, and an attack waits for the player's
 
 test("remembering stores claims apart from facts, and promises", async () => {
   const w = { ...(await world()), unrecorded: { input: "", text: "t" } };
-  const after = await remember(fake({ remember: [{ facts: [{ text: "the captain is leaving", origin: "claim" }], learned: ["x"], things: [{ name: "stool" }], promises: ["the scar"] }] }), w);
+  const { world: after } = await remember(fake({ remember: [{ facts: [{ text: "the captain is leaving", origin: "claim" }], learned: ["x"], things: [{ name: "stool" }], promises: ["the scar"] }] }), w);
   assert.equal(after.facts.at(-1).origin, "claim");
   assert.equal(after.entities.stool.at, "cell");
   assert.equal(after.promises[0].status, "open");
@@ -213,7 +213,7 @@ test("secrets stay in view however long the story gets, and the prompt does not 
 
 test("people and groups in the telling become characters, who decide who they are when they first act", async () => {
   const w = { ...(await world()), unrecorded: { input: "", text: "t" } };
-  const met = await remember(fake({ remember: [{ people: [{ name: "The guests", looks: "pale", group: true }, { name: "Jan" }] }] }), w);
+  const { world: met } = await remember(fake({ remember: [{ people: [{ name: "The guests", looks: "pale", group: true }, { name: "Jan" }] }] }), w);
   assert.equal(met.entities.the_guests.group, true);
   assert.equal(Object.values(met.entities).filter((e) => e.name === "Jan").length, 1);
   const a = fake({ referee: [{ kind: "just_happens", result: result("You bow.", [], [{ who: "the_guests", sees: "a bow", reacts: true }]) }], character: [{ does: "lean in", become: { want: "to be fed", brief: "old hosts" } }], narrator: ["n"] });
@@ -237,4 +237,16 @@ test("images that keep coming back are named as worn out, names are not", async 
   const w = await world();
   w.recent = ["Jan coughs. It smells of iodine.", "Iodine again, and Jan.", "Jan waits in the iodine air.", "A bell."].map((text) => ({ text }));
   assert.deepEqual(W.wornWords(w), ["iodine"]);
+});
+
+test("behind the screen: which plans moved, who was picked and why, and what was recorded", async () => {
+  const w = await world();
+  const a = fake({ referee: [{ kind: "just_happens", result: result("You wait.", [{ type: "time", amount: "hours" }], [{ who: "jan", sees: "a yawn", reacts: true }]) }], character: [{ says: "Up!" }], narrator: ["n"], remember: [{ learned: ["Jan is awake"] }] });
+  const { world: w1, beat } = await play(a, w, "I wait");
+  assert.deepEqual(beat.forms.map((f) => f.role), ["Rule: referee", "Pass time", "Pick", "Act: Jan"]);
+  assert.equal(beat.forms[1].form.plans_moved[0].change, "SECRET-STEP");
+  assert.equal(beat.forms[2].form.picked, "Jan");
+  const { n, log } = await remember(a, w1);
+  assert.equal(n, beat.n);
+  assert.deepEqual(log[0].form.learned, ["Jan is awake"]);
 });

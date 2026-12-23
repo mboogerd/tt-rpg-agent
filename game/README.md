@@ -12,6 +12,16 @@ The next step follows [these principles](PRINCIPLES.md).
 - **To change it:** `index.html` and `app.js` are the page, `src/` is the engine. There is no build step. Publish `index.html`, `app.js` and the files in `src/` as they are, with the capabilities `sample`, `db` and `user`.
 - **To test:** `npm test` (Node 22). The tests use prepared answers in place of Claude.
 
+| File in `src/` | What it holds |
+|---|---|
+| `exchange.js` | One exchange, step by step. Start reading here |
+| `game.js` | What the page can ask for: grow a world, open, play, choose a fate |
+| `prompts.js` | What each agent is told, and what it gets to see |
+| `forms.js` | Asking an agent for a form, and checking a ruling |
+| `world.js` | The state, and the changes that are possible |
+| `rules.js`, `death.js` | The starter rules: dice, danger, and zero health |
+| `store.js` | Saved games |
+
 The engine only needs two functions from outside, `agents.json(role, prompt)` and `agents.text(role, prompt, onText)`. A terminal or server version can therefore reuse it.
 
 ## One exchange
@@ -30,7 +40,7 @@ Most exchanges take two or three calls before the player sees text.
 
 `src/world.js` holds the state and the list of effects. An illegal effect, such as walking through a locked door, goes back to the agent once with the reason, and is otherwise dropped.
 
-"Look behind the screen" shows the forms, the hidden rolls, and how long each question to Claude took.
+"Look behind the screen" shows what each step decided, including the hidden rolls, which plans moved, why a character was picked and what was recorded, and how long each question to Claude took.
 
 ## Where it differs from the specifications
 

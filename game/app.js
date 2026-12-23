@@ -1,7 +1,7 @@
 // The page: shows the game, asks Claude on the viewer's account, and saves after every exchange.
 import * as W from "./src/world.js";
 import * as R from "./src/rules.js";
-import * as G from "./src/engine.js";
+import * as G from "./src/game.js";
 import { openStore } from "./src/store.js";
 
 const $ = (id) => document.getElementById(id);
@@ -169,12 +169,17 @@ function drawBeat(b) {
   if (b.roll && !b.roll.hidden) log.append(rollLine(b.roll));
   log.append(el("div", b.aside ? "aside" : "told", b.text));
   if (screen) {
-    const d = el("details"); d.append(el("summary", "", "Behind the screen"));
-    if (b.roll) d.append(el("pre", "", `${b.roll.hidden ? "Hidden roll" : "Roll"}: ${b.roll.action || ""}\n${b.roll.light} light + ${b.roll.dark} dark = ${b.roll.total} against ${b.roll.target} (${b.roll.level}, danger ${b.roll.danger || "none"}): ${R.OUTCOME_WORDS[b.roll.outcome]}`));
-    if (b.timing) d.append(el("pre", "", `Waited ${sec(b.timing.firstText)} for the first words, ${sec(b.timing.total)} in all${b.timing.notes > 500 ? `, of which ${sec(b.timing.notes)} for notes on the exchange before` : ""}\n${b.timing.calls.map((c) => `${c.role}: ${sec(c.ms)}`).join("\n")}`));
-    (b.forms || []).forEach((f) => { d.append(el("div", "", f.role), el("pre", "", JSON.stringify(f.form, null, 2))); });
-    log.append(d);
+    log.append(behind(b));
   }
+}
+
+// What each step of an exchange decided, how long it took, and what was recorded afterwards.
+function behind(b) {
+  const d = el("details"); d.dataset.n = b.n; d.append(el("summary", "", "Behind the screen"));
+  if (b.roll) d.append(el("pre", "", `${b.roll.hidden ? "Hidden roll" : "Roll"}: ${b.roll.action || ""}\n${b.roll.light} light + ${b.roll.dark} dark = ${b.roll.total} against ${b.roll.target} (${b.roll.level}, danger ${b.roll.danger || "none"}): ${R.OUTCOME_WORDS[b.roll.outcome]}`));
+  if (b.timing) d.append(el("pre", "", `Waited ${sec(b.timing.firstText)} for the first words, ${sec(b.timing.total)} in all${b.timing.notes > 500 ? `, of which ${sec(b.timing.notes)} for notes on the exchange before` : ""}\n${b.timing.calls.map((c) => `${c.role}: ${sec(c.ms)}`).join("\n")}`));
+  (b.forms || []).forEach((f) => { d.append(el("div", "", f.role), el("pre", "", JSON.stringify(f.form, null, 2))); });
+  return d;
 }
 
 const sec = (ms) => `${(ms / 1000).toFixed(1)} s`;
@@ -268,11 +273,17 @@ function record() {
   if (!world.unrecorded) return;
   const game = id, w = world;
   ctl = new AbortController();
-  recording = G.remember(agents, w).then(async (next) => {
+  recording = G.remember(agents, w).then(async ({ world: next, n, log }) => {
     if (id !== game || world !== w) return;
     await store.save(game, next);
     world = next;
     drawSide();
+    const beat = beats.find((b) => b.n === n);
+    if (!beat || !log.length) return;
+    beat.forms = [...(beat.forms || []), ...log];
+    const shown = $("log").querySelector(`details[data-n="${n}"]`);
+    if (shown) { const d = behind(beat); d.open = shown.open; shown.replaceWith(d); }
+    await store.updateBeat(game, beat);
   }).catch((e) => console.warn("Not recorded yet, will be tried again", e?.code || e)).finally(() => { recording = null; });
 }
 

@@ -1,6 +1,6 @@
 # One exchange
 
-The player says something, the world responds, and the player hears what happened. This page is what the game follows. Everything else in the specifications is background.
+The player says something, the world responds, and the player hears what happened. This page is what the game follows. Everything else in the specifications is background. The code reads in the same order: see `play` in [src/exchange.js](src/exchange.js).
 
 | Step | Who | What happens | What they get to see |
 |---|---|---|---|
@@ -22,7 +22,7 @@ Steps 1 and 8 always ask Claude, and steps 4 and 7 only when needed. So the play
 - **An agent cannot give away what it was not shown.** That is how secrets stay secret.
 - **Only a character's own agent decides what that character says.**
 - **What happens is settled before it is told.** The narrator cannot change it.
-- **The forms and the dice are kept,** so "Look behind the screen" can show how the result came about. Steps 5, 6 and 9 do not show up there yet.
+- **Every step that decides something is logged,** so "Look behind the screen" can show how the result came about.
 
 ## When it goes differently
 

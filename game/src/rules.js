@@ -1,5 +1,7 @@
 // The starter rules: two twelve-sided dice, four levels. A rule system is a guest here, so it stays in one file.
 
+export const KINDS = ["just_happens", "roll", "cannot", "ask_player", "out_of_story"];
+export const OUTCOMES = ["success", "success_cost", "failure", "failure_twist"];
 export const LEVELS = ["easy", "fair", "hard", "extreme"];
 const TARGET = { easy: 8, fair: 11, hard: 14, extreme: 18 };
 
@@ -24,6 +26,41 @@ export function roll(level, die = d12) {
   const success = double || total >= target;
   const dearly = !double && dark > light;
   return { light, dark, total, target, level, success, outcome: success ? (dearly ? "success_cost" : "success") : dearly ? "failure_twist" : "failure" };
+}
+
+// How bad it can get: what the referee says, or what is coming at the character.
+export function dangerOf(form, threat) {
+  if (threat) return { light: "low", serious: "medium", severe: "high" }[threat.level];
+  return ["low", "medium", "high"].includes(form.danger) ? form.danger : "low";
+}
+
+export const threatOf = (by, attack) => ({ by, how: String(attack.how), level: ["light", "serious", "severe"].includes(attack.level) ? attack.level : "light" });
+
+const arr = (x) => (Array.isArray(x) ? x : []);
+
+// The result that belongs to an outcome: a success or failure, with its cost or twist on top.
+export function combine(form, outcome) {
+  const main = outcome.startsWith("success") ? form.success : form.failure;
+  const extra = outcome === "success_cost" ? form.cost : outcome === "failure_twist" ? form.twist : null;
+  return {
+    perceived: [main.perceived, extra?.perceived].filter(Boolean).join(" Also: "),
+    effects: [...arr(main.effects), ...arr(extra?.effects)],
+    noticed: [...arr(main.noticed), ...arr(extra?.noticed)],
+  };
+}
+
+// Against an attack, only the dice decide whether the character is harmed.
+export function resultOf(form, dice, threat) {
+  const result = combine(form, dice.outcome);
+  if (!threat) return result;
+  const effects = result.effects.filter((e) => !(e?.type === "harm" && e.who === "pc"));
+  return { ...result, effects: dice.success ? effects : [...effects, { type: "harm", who: "pc", level: threat.level }] };
+}
+
+// The gamble at zero health: whichever die is higher decides.
+export function rollFate(die) {
+  const dice = roll("hard", die), success = dice.light >= dice.dark;
+  return { ...dice, success, outcome: success ? "success" : "failure", action: "risk it all", hidden: false, fate: true };
 }
 
 export const OUTCOME_WORDS = {

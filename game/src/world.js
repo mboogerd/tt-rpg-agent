@@ -132,6 +132,8 @@ export function learn(w, who, text, source = "play") {
 
 export const pc = (w) => w.entities[PC];
 export const here = (w) => w.entities[pc(w).at];
+export const people = (w) => Object.values(w.entities).filter((e) => e.kind === "person" && e.id !== PC && e.health > 0);
+export const canAct = (w, id) => people(w).some((p) => p.id === id);
 export const inside = (w, id) => Object.values(w.entities).filter((e) => e.at === id && !e.gone);
 
 export function placeOf(w, id) {
@@ -331,11 +333,11 @@ const EFFECTS = {
   },
 };
 
-// Lets time that has passed move the plans of others. Returns the signs the character can perceive.
+// Lets time that has passed move the plans of others. Returns what moved, and whether its sign reaches the character.
 export function movePlans(w) {
   const passed = w.elapsed || 0;
   w.elapsed = 0;
-  const signs = [];
+  const moves = [];
   for (const p of w.plans) {
     if (p.status !== "active") continue;
     p.progress += passed;
@@ -344,8 +346,45 @@ export function movePlans(w) {
     p.progress = 0;
     p.at++;
     if (step.change) addFact(w, { text: step.change, hidden: true, origin: "plan" });
-    if (step.sign && (step.reaches === "anywhere" || step.reaches === pc(w).at)) signs.push(step.sign);
+    moves.push({ plan: p.name, change: step.change, sign: step.sign, noticeable: !!step.sign && (step.reaches === "anywhere" || step.reaches === pc(w).at) });
     if (p.at >= p.steps.length) p.status = "done";
   }
-  return signs;
+  return moves;
+}
+
+// ---- Remembering ----
+
+// What a character did, so that they go on from there.
+export function rememberActing(w, id, form) {
+  const p = w.entities[id];
+  p.lastActed = w.beat + 1;
+  delete p.overdue;
+  if (form.does) p.gestures = [...(p.gestures || []), str(form.does, 200)].slice(-3);
+  p.intends = str(form.intends, 300);
+  if (!p.want && form.become) for (const k of ["brief", "want", "fear", "wrong_about", "manner", "wont", "yields_when"]) p[k] = str(form.become[k], 300);
+  if (form.says) learn(w, id, `I said: ${form.says}`);
+  if (form.thinks) learn(w, id, `I thought: ${form.thinks}`);
+}
+
+// The record keeper's form: what one telling added.
+export function record(w, f) {
+  list(f.facts).slice(0, 4).forEach((x) => addFact(w, { about: x.about, text: x.text, origin: x.origin === "claim" ? "claim" : "narrator" }));
+  list(f.learned).slice(0, 6).forEach((t) => learn(w, PC, t));
+  applyEffects(w, list(f.things).slice(0, 4).map((t) => ({ type: "thing", name: t.name, brief: t.brief })));
+  list(f.people).slice(0, 3).forEach((p) => meet(w, p, pc(w).at));
+  list(f.promises).slice(0, 2).forEach((t) => w.promises.push({ id: `p${w.promises.length + 1}`, text: String(t), status: "open", made: w.beat, touched: w.beat }));
+  w.promises.forEach((p) => {
+    if (list(f.kept).includes(p.id)) p.status = "kept";
+    if (list(f.kept).includes(p.id) || list(f.touched).includes(p.id)) p.touched = w.beat;
+  });
+}
+
+// The story keeper's form: the whole story so far.
+export function recordWhole(w, f) {
+  w.kept = w.beat;
+  w.chronicle = String(f.chronicle).slice(0, 3000);
+  w.promises.forEach((p) => { if (list(f.close).includes(p.id) && p.status === "open") p.status = "closed"; });
+  w.plans.forEach((p) => { if (list(f.stop_plans).includes(p.id)) p.status = "stopped"; });
+  if (f.new_plan && w.plans.filter((p) => p.status === "active").length < 3) addPlan(w, f.new_plan);
+  if (f.law && w.laws.length < 7) w.laws.push(str(f.law, 300));
 }

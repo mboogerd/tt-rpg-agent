@@ -46,6 +46,7 @@ function games(kv) {
       await save(id, world);
       if (beat.n > UNDO) await kv.del(`${id}/undo/${pad(beat.n - UNDO)}`);
     },
+    updateBeat: (id, beat) => kv.set(`${id}/beats/${pad(beat.n)}`, beat),
     async undo(id, n) {
       const old = await kv.get(`${id}/undo/${pad(n)}`);
       if (!old) return null;
