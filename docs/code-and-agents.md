@@ -103,7 +103,7 @@ A lively conversation between several characters needs someone to decide who res
 - **Players are not left waiting.** After a few turns by other characters in a row, for example three, the game master returns to the player. The player can also interrupt at any time.
 - **A hidden character stays hidden.** If the picker gives a turn to someone the player has not noticed, the player hears only what their character can perceive.
 
-The picker works in free play. In a conflict, the table's turn order applies (core §9.2). It replaces the rule in the turn loop that at most one actor reacts before the player acts again (core §9.4, still in [PR 5](https://github.com/mboogerd/tt-rpg-agent/pull/5)). A first version can keep that simpler rule and add the picker once scenes have several characters.
+The picker works in free play. In a conflict, the table's turn order applies (core §9.2). The turn loop describes the same division (core §9.2, still in [PR 5](https://github.com/mboogerd/tt-rpg-agent/pull/5)). A first version can use a simpler rule, where at most one actor reacts before the player acts again (core §9.4), and add the picker once scenes have several characters.
 
 > **Example.** Ash tells Jan and the captain, "One of you promised me a way out." Only Jan did, and the captain does not know. The picker sees this and gives the turn to Jan. Jan's agent decides to laugh it off, too loudly. The picker then chooses the captain, who heard the laugh but knows nothing of the promise: *"What is so funny, Jan?"*
 
