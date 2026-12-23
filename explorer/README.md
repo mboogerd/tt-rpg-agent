@@ -26,7 +26,9 @@ Start with `src/drafting.js`. It is the pipeline: gather the notes around the sp
 - **To change:** there is no build step. Publish `index.html`, `app.js` and the files in `src/` as they are, with the capabilities `sample`, `db` and `user`.
 - **To test:** `npm test` (Node 22). The tests use prepared answers in place of Claude.
 
-"See exactly what Claude was asked last" on the page shows the whole question, including every gathered note with its relations.
+"See exactly what Claude was asked and answered last" on the page shows the whole question, including every gathered note with its relations, and the raw answer, also when it could not be used.
+
+Claude answers by filling in a form, offered as a tool (`src/claude.js`), so the answer arrives as data and not as text that has to be parsed.
 
 ## Choices the spec leaves open
 

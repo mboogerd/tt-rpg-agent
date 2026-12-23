@@ -31,41 +31,46 @@ function place(w, draft, { dimension: d, at, opens }) {
 
 const STYLE = `Write plainly and concretely: particular people, things and habits, not moods and generalities. Leave room for play, so prefer something unresolved over something finished. Use the language of the notes and instructions.`;
 
-const NOTE = `"title": a short name for what the note is about,
- "paragraphs": a list of paragraphs, each a list of {"text": one or two sentences, "from": where this comes from}
-"from" is the exact title of a note above if it carries something over from it, "you" if the person chose or instructed it, and "invented" otherwise.`;
+// ---- The forms ----
+
+const text = (description) => ({ type: "string", description });
+const list = (items, description) => ({ type: "array", items, ...(description && { description }) });
+const object = (properties) => ({ type: "object", properties, required: Object.keys(properties) });
+
+const NOTE = {
+  title: text("A short name for what the note is about"),
+  paragraphs: list(list(object({
+    text: text("One or two sentences"),
+    from: text('Where this comes from: the exact title of a note around it if it carries something over from that note, "you" if the person chose or instructed it, and "invented" otherwise'),
+  })), "The text of the note: a list of paragraphs, each a list of sentences"),
+};
+const NEW_QUESTIONS = { questions: list(object({ question: text("One short question"), options: list({ type: "string" }, "Two to four options") }), "The new questions") };
+const POINTLESS = { pointless: list({ type: "integer" }, "The numbers of open questions that no longer make sense. Often empty") };
+
+// ---- The questions to Claude ----
 
 const QUESTIONS = `Good questions ask first about what would change the note most: what its type should settle, and where the notes around it disagree. Each question is about one thing, in one short sentence. Its two to four options are short, specific, and differ in kind, not in degree. No option says "other" or "none", because the person can always answer freely.`;
 
-export const propose = (w, draft, gathered, v) => `${setting(w, draft, gathered, v)}
+export const propose = (w, draft, gathered, v) => ({ form: object(NOTE), prompt: `${setting(w, draft, gathered, v)}
 
 ## Your task
 ${v.text.length
-    ? `Revise the note. Follow the instructions, most of all the last one, and keep everything that was chosen. Where they leave a sentence alone, repeat it word for word with the same "from". If the note is still thin, complete it.`
+    ? `Revise the note. Follow the instructions, most of all the last one, and keep everything that was chosen. Where they leave a sentence alone, repeat it word for word, with the same origin. If the note is still thin, complete it.`
     : `Write the note, in 80 to 180 words unless the instructions ask otherwise. Choose one strong idea and make it particular to this spot, so that the note would read differently anywhere else.`}
-${STYLE}
+${STYLE}` });
 
-Answer with JSON only:
-{${NOTE.replace("\n\"from\"", "}\n\"from\"")}`;
-
-export const questions = (w, draft, gathered, v, count) => `${setting(w, draft, gathered, v)}${block("Questions already open", lines(v.questions, (q) => q.question))}
+export const questions = (w, draft, gathered, v, count) => ({ form: object(NEW_QUESTIONS), prompt: `${setting(w, draft, gathered, v)}${block("Questions already open", lines(v.questions, (q) => q.question))}
 
 ## Your task
 The person builds this note by answering questions. Think of ${count} new ${count === 1 ? "question" : "questions"} for them, building on everything chosen so far${v.questions.length ? " and different from the ones already open" : ""}.
 ${QUESTIONS}
-Use the language of the notes and instructions.
+Use the language of the notes and instructions.` });
 
-Answer with JSON only:
-{"questions": [{"question": "...", "options": ["...", "..."]}]}`;
-
-export const rewrite = (w, draft, gathered, v, open) => `${setting(w, draft, gathered, v)}${block("Questions still open", v.questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n"))}
+export const rewrite = (w, draft, gathered, v, open) => ({ form: object({ ...NOTE, ...POINTLESS, ...NEW_QUESTIONS }), prompt: `${setting(w, draft, gathered, v)}${block("Questions still open", v.questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n"))}
 
 ## Your task
 The person builds this note by answering questions and giving instructions. Do two things.
 1. Update the note. It says only what they chose or instructed and what the notes around it already establish. Invent nothing else, unless an instruction asks you to; what is not settled stays out. Keep sentences that still hold.
 2. Decide which open questions have become pointless or no longer fit the instructions, and list their numbers. Then think of new questions, so that ${open} are open again: ${open - v.questions.length} new, plus one for each pointless one. Build on everything chosen so far.
 ${QUESTIONS}
-${STYLE}
-
-Answer with JSON only:
-{${NOTE.replace("\n\"from\"", ",\n \"pointless\": [numbers],\n \"questions\": [{\"question\": \"...\", \"options\": [\"...\", \"...\"]}]}\n\"from\"")}`;
+${STYLE}` });

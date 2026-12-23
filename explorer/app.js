@@ -104,11 +104,12 @@ async function work(text, step) {
   if (busy) return false;
   busy = new AbortController();
   const mine = busy;
+  asked = "";
   say(text); render();
   let done = false;
   try {
     const target = structuredClone(draft);
-    await step(asker(mine.signal, (prompt) => { asked = prompt; }), world, target);
+    await step(asker(mine.signal, (what, text) => { asked += `${asked ? "\n\n" : ""}=== ${what} ===\n${text}`; }), world, target);
     if (busy !== mine) return false; // stopped, or another world was opened
     draft = target; done = true; source = ""; message = "";
     memory.save();

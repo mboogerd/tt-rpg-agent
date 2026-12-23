@@ -61,30 +61,32 @@ const instructed = (v, instruction) => (instruction ? { ...v, instructions: [...
 // Updates the note from the answers, and brings the open questions back to three.
 async function rewrite(ask, w, draft, v) {
   const form = await ask(P.rewrite(w, draft, gathered(w, draft), v, OPEN), (f) => [...checkNote(f), ...checkQuestions(f, 1)]);
-  const kept = v.questions.filter((_, i) => !(form.pointless || []).includes(i + 1));
-  change(draft, { ...v, ...note(form), questions: [...kept, ...form.questions].slice(0, OPEN) });
+  const pointless = list(form.pointless).map(Number);
+  const kept = v.questions.filter((_, i) => !pointless.includes(i + 1));
+  change(draft, { ...v, ...note(form), questions: [...kept, ...newQuestions(form)].slice(0, OPEN) });
 }
 
 async function moreQuestions(ask, w, draft, v) {
   const missing = OPEN - v.questions.length;
   const form = await ask(P.questions(w, draft, gathered(w, draft), v, missing), (f) => checkQuestions(f, missing));
-  return form.questions.slice(0, missing);
+  return newQuestions(form).slice(0, missing);
 }
 
 // ---- Checking what Claude filled in ----
 
 const filled = (x) => typeof x === "string" && x.trim() !== "";
-const note = (f) => ({ title: f.title.trim(), text: f.paragraphs.map((p) => p.map(({ text, from }) => ({ text: text.trim(), from }))) });
+const list = (x) => (Array.isArray(x) ? x : []);
 
-function checkNote(f) {
-  if (!filled(f.title)) return ['"title" is missing'];
-  const ok = Array.isArray(f.paragraphs) && f.paragraphs.length && f.paragraphs.every((p) => Array.isArray(p) && p.length && p.every((s) => filled(s?.text) && filled(s?.from)));
-  return ok ? [] : ['"paragraphs" must be a list of paragraphs, each a list of {"text", "from"}'];
-}
-function checkQuestions(f, least) {
-  const ok = Array.isArray(f.questions) && f.questions.length >= least && f.questions.every((q) => filled(q?.question) && Array.isArray(q.options) && q.options.length > 1 && q.options.every(filled));
-  return ok ? [] : [`"questions" needs at least ${least} of {"question", "options": [two to four short texts]}`];
-}
+// Reads the note generously: a paragraph may also come as one sentence, and a missing origin means invented.
+const paragraphs = (f) => list(f.paragraphs)
+  .map((p) => (Array.isArray(p) ? p : [p]).map((s) => (typeof s === "string" ? { text: s } : s)).filter((s) => filled(s?.text))
+    .map((s) => ({ text: s.text.trim(), from: filled(s.from) ? s.from : "invented" })))
+  .filter((p) => p.length);
+const note = (f) => ({ title: f.title.trim(), text: paragraphs(f) });
+const newQuestions = (f) => list(f.questions).filter((q) => filled(q?.question)).map((q) => ({ question: q.question, options: list(q.options).filter(filled) }));
+
+const checkNote = (f) => [...(filled(f.title) ? [] : ["the title is missing"]), ...(paragraphs(f).length ? [] : ["the paragraphs are missing"])];
+const checkQuestions = (f, least) => (newQuestions(f).length >= least ? [] : [`there must be at least ${least} new ${least === 1 ? "question" : "questions"}`]);
 
 // ---- Editing and keeping ----
 

@@ -5,6 +5,7 @@ import { describe, gather, placings, relation, readChain } from "../src/relation
 import * as D from "../src/drafting.js";
 import * as P from "../src/prompts.js";
 import { fromFile, toFile } from "../src/files.js";
+import { asker } from "../src/claude.js";
 import { exampleWorld } from "../src/example.js";
 
 const w = exampleWorld();
@@ -57,7 +58,7 @@ test("a note survives the trip to a file and back", () => {
 test("asking: answers write the note, ignored questions are stored, three stay open", async () => {
   const draft = D.newDraft("person", { space: ["Vessen"] });
   const prompts = [];
-  const ask = (form) => async (prompt, check) => { prompts.push(prompt); assert.deepEqual(check(form), []); return form; };
+  const ask = (form) => async ({ prompt }, check) => { prompts.push(prompt); assert.deepEqual(check(form), []); return form; };
   await D.inquire(ask({ questions: [q(1), q(2), q(3)] }), w, draft);
   await D.answer(ask({ title: "Jan", paragraphs: text("you"), pointless: [2], questions: [q(4), q(5)] }), w, draft, "Question 1?", "a");
   assert.deepEqual(D.current(draft).questions.map((x) => x.question), ["Question 2?", "Question 4?", "Question 5?"]);
@@ -128,6 +129,52 @@ test("prompts are well formed", () => {
   const draft = D.newDraft("location", { space: ["Vessen"], tone: ["Eerie"] });
   const g = gather(w, draft);
   const v = { ...D.current(draft), title: "X", text: text(), questions: [q(1), q(2)], answers: [{ question: "Q?", answer: "A" }], ignored: ["I?"], instructions: ["Do"] };
-  for (const p of [P.propose(w, draft, g, D.current(draft)), P.propose(w, draft, g, v), P.questions(w, draft, g, v, 1), P.rewrite(w, draft, g, v, 3)]) assert.doesNotMatch(p, /undefined|\[object/);
-  if (process.env.SHOW) console.log(P.propose(w, draft, g, D.current(draft)), "\n=======\n", P.rewrite(w, draft, g, v, 3));
+  for (const p of [P.propose(w, draft, g, D.current(draft)), P.propose(w, draft, g, v), P.questions(w, draft, g, v, 1), P.rewrite(w, draft, g, v, 3)]) {
+    assert.doesNotMatch(p.prompt, /undefined|\[object/);
+    assert.ok(JSON.stringify(p.form).length < 4000, "a form may be at most 4 KB");
+  }
+  if (process.env.SHOW) console.log(P.propose(w, draft, g, D.current(draft)).prompt, "\n=======\n", P.rewrite(w, draft, g, v, 3).prompt);
+});
+
+// Stands in for the page's way to reach Claude: hands each answer to the tool, and goes on until one is accepted.
+function fakeClaude(answers, { tools = true, text = "Sorry." } = {}) {
+  const sample = async (_, { tools: [tool], signal }) => {
+    for (const a of answers) {
+      try { await tool.execute(a, {}); } catch { continue; }
+      if (signal.aborted) throw { code: "cancelled" };
+    }
+    return { text, truncated: false };
+  };
+  sample.limits = async () => (tools ? { tools: { maxCount: 8 } } : {});
+  sample.json = async () => { throw { code: "invalid_json", text: '{"title": "The "salt" seller"}' }; };
+  globalThis.claude = { use: async () => sample };
+}
+const good = { title: 'The "salt" seller', paragraphs: [{ text: 'She says "no".' }, "Flat."] };
+
+test("a form with a problem goes back, and the corrected one is used", async () => {
+  fakeClaude([{ title: "" }, good]);
+  const seen = [], draft = D.newDraft("person", {});
+  await D.propose(asker(null, (what) => seen.push(what)), w, draft);
+  assert.equal(D.current(draft).title, 'The "salt" seller');
+  assert.deepEqual(D.current(draft).text, [[{ text: 'She says "no".', from: "invented" }], [{ text: "Flat.", from: "invented" }]]);
+  assert.deepEqual(seen, ["Asked", "Answered", "Sent back", "Answered"]);
+});
+
+test("an answer that can't be used says why, and shows itself", async () => {
+  const seen = [];
+  fakeClaude([]);
+  await assert.rejects(D.propose(asker(null, (what, text) => seen.push(text)), w, D.newDraft("person", {})), /did not fill in the form/);
+  assert.equal(seen.at(-1), "Sorry.");
+  fakeClaude([], { tools: false });
+  await assert.rejects(D.propose(asker(null, (what, text) => seen.push(text)), w, D.newDraft("person", {})), /not proper JSON/);
+  assert.match(seen.at(-1), /"salt"/);
+});
+
+test("stopping reaches Claude", async () => {
+  const stop = new AbortController();
+  const sample = (_, { signal }) => new Promise((_, no) => signal.addEventListener("abort", () => no({ code: "cancelled" })));
+  sample.limits = async () => ({ tools: { maxCount: 8 } });
+  globalThis.claude = { use: async () => sample };
+  setTimeout(() => stop.abort(), 5);
+  await assert.rejects(D.propose(asker(stop.signal), w, D.newDraft("person", {})), { code: "cancelled" });
 });
