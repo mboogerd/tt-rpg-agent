@@ -1,5 +1,6 @@
-// Saved worlds. A world's dimensions and types are one document; every note is a markdown file of its own.
-import { fromFile, toFile } from "./files.js";
+// Saved worlds. A world's types, relations and qualities are one document; every note is a markdown file of its own.
+import { isOld } from "./convert.js";
+import { fromFiles, toFile } from "./files.js";
 
 const clean = (x) => JSON.parse(JSON.stringify(x));
 
@@ -35,17 +36,19 @@ function onLocal() {
 
 function worlds(files) {
   return {
-    list: async () => (await files.list("")).filter((w) => w.dimensions).sort((a, b) => b.updated - a.updated),
+    list: async () => (await files.list("")).filter((w) => w.types).sort((a, b) => b.updated - a.updated),
     async load(id) {
       const w = await files.get(id);
-      if (!w) return null;
-      const notes = (await files.list(`${id}/notes`)).map((n) => fromFile(n.id, n.file));
-      return { title: w.title, dimensions: w.dimensions, types: w.types, overlaps: w.overlaps || [], notes };
+      if (!w || isOld(w)) return null;
+      const { count, updated, ...world } = w;
+      return fromFiles(world, await files.list(`${id}/notes`));
     },
+    // A world from before the present model, as it was saved.
+    old: async (id) => [await files.get(id), await files.list(`${id}/notes`)],
     // Writes only the notes that differ from what was last saved.
     async save(id, world, saved = new Map()) {
       const { notes, ...rest } = world;
-      const now = new Map(notes.map((n) => [n.id, toFile(n)]));
+      const now = filesOf(world);
       for (const [n, file] of now) if (saved.get(n) !== file) await files.set(`${id}/notes/${n}`, { file });
       for (const n of saved.keys()) if (!now.has(n)) await files.del(`${id}/notes/${n}`);
       await files.set(id, { ...rest, count: notes.length, updated: Date.now() });
@@ -57,4 +60,4 @@ function worlds(files) {
     },
   };
 }
-export const filesOf = (world) => new Map(world.notes.map((n) => [n.id, toFile(n)]));
+export const filesOf = (world) => new Map(world.notes.map((n) => [n.id, toFile(world, n)]));

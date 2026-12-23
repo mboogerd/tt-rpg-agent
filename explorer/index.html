@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Terra Incognita</title>
-<meta name="claude:search" content="A world-building tool. You pick a spot in an imaginary world across dimensions such as space, time, culture and tone, choose a type of note, and Claude drafts one from the notes around that spot, at once or by asking questions. A blue panel of dimensions sits beside a white writing page and a list of related notes. What a note mentions becomes a sketch to write out later. Also: worldbuilding wiki, setting designer, lore generator, campaign notes.">
+<meta name="claude:search" content="A world-building tool. You pick a spot in an imaginary world among its places, periods, cultures and people, choose a type of note, and Claude drafts one from the notes around that spot, at once or by asking questions. A blue panel with everything in the world sits beside a white writing page and a list of related notes. What a note mentions becomes a sketch to write out later. Also: worldbuilding wiki, setting designer, lore generator, campaign notes.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
 <style>
@@ -66,6 +66,10 @@ ul{list-style:none;margin:0;padding:0}
 .pick{display:flex;flex-wrap:wrap;gap:6px}
 .pick button{min-height:38px;padding:4px 12px;border-color:var(--line);font-size:15px}
 .pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--page)}
+.chosen{display:flex;flex-wrap:wrap;gap:8px}.chosen>div{display:flex;align-items:center;gap:8px;background:var(--side);border-radius:3px;padding:4px 0 4px 6px}.chosen select{width:auto;min-height:36px;padding:4px 8px}.chosen button{border:0;min-height:36px;padding:0 12px}
+.known{display:grid;gap:0}.known button{border:0;border-top:1px solid var(--line);text-align:left;padding:8px 0;line-height:1.35}.known button:hover{text-decoration:underline}
+.say{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:8px}
+.relation{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:10px}
 .hint{background:var(--side);padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:16px}
 #sheet{padding:22px 0 8px;display:grid;gap:14px}
 #sheet h2{font-size:28px}
@@ -119,7 +123,8 @@ dialog::backdrop{background:#0b1a2ba0}
       <div><label for="world-idea">What is it like? <span class="soft">You can leave this empty.</span></label><textarea id="world-idea" rows="4"></textarea></div>
       <div class="row"><button class="go">Create it</button><button type="button" id="example">Open an example world</button></div>
     </form>
-    <section><h2>Your worlds</h2><p class="soft" id="none">Looking for saved worlds…</p><ul id="worlds"></ul></section>
+    <section><h2>Your worlds</h2><p class="soft" id="none">Looking for saved worlds…</p><ul id="worlds"></ul>
+      <div id="older" hidden><h3>Older versions</h3><p class="soft">From before places and notes became one. Open one to convert it: you then work in a new version, and this one stays as it is until you delete it.</p><ul id="old"></ul></div></section>
   </div>
 </div>
 <div id="desk" data-tab="middle" hidden>
