@@ -12,7 +12,7 @@ function setting(w, draft, gathered, v) {
   const t = type(w, draft.type);
   return `You help someone build an imaginary world, one note at a time. The world is called ${quote(w.title)}. Now you work on a note of type "${t.name}".
 A good note of this type settles: ${t.settles || "what matters most about it"}.`
-    + block("Where the note sits", lines(spot(w, draft), (p) => `${p.dimension.name}: ${place(w, draft, p)}`) || "Nowhere in particular yet.")
+    + block("Where the note sits", lines(spot(w, draft), (p) => `${p.dimension.name}: ${place(w, draft, p)}${linked(p)}`) || "Nowhere in particular yet.")
     + block("Notes around it", gathered.map(({ note, relations }) =>
       `### ${note.title} (${note.type}${note.sketch ? ", only sketched so far" : ""})\n${relations.length ? `How it relates to the new note:\n${lines(relations, describe)}` : "It says what the world as a whole is like."}${block2("How it is connected to other notes", connectionsOf(w, note))}\n\n${note.body}`).join("\n\n"))
     + (gathered.length ? `\n\nThese notes are inputs that steer your imagination. They are not rules: carry something over, contrast with it, or leave it aside. Pay attention to how each one relates to the new note. What is above it is its surroundings, what is below it is a detail within it, and what is apart from it is a neighbour, a predecessor or something else, as its links say. Where notes pull in different directions, that tension is often the most interesting material. Never make the new note a summary or an average of them. If you need someone or something that is already there, consider using it before you invent another.` : "")
@@ -21,6 +21,9 @@ A good note of this type settles: ${t.settles || "what matters most about it"}.`
     + block("Their instructions, oldest first", v.instructions.length ? `${lines(v.instructions, String)}\nWhere two of them clash, the later one counts.` : "")
     + block("The note as it is now", v.text.length ? JSON.stringify({ title: v.title, paragraphs: v.text }) : "");
 }
+
+// The links of the partitions the note sits in, also when nobody has written about the other end.
+const linked = ({ dimension: d, at }) => (d.name === CONNECTIONS ? "" : d.links.filter((l) => at.includes(l.from) || at.includes(l.to)).map((l) => ` (${readChain([l])})`).join(""));
 
 function place(w, draft, { dimension: d, at, opens }) {
   if (d.name === CONNECTIONS) return draft.of ? `the note itself, ${at[0]}` : `something new, connected to ${draft.selection[CONNECTIONS].join(" and ")}`;
@@ -44,7 +47,7 @@ const NOTE = {
   title: text("A short name for what the note is about"),
   paragraphs: list(list(object({
     text: text("One or two sentences"),
-    from: text('Where this comes from: the exact title of a note around it if it carries something over from that note, "you" if the person chose or instructed it, and "invented" otherwise'),
+    from: text('Where this comes from: the exact title of a note around it if all of it was already in that note, "you" if the person chose or instructed it, and "invented" as soon as anything in it is new'),
   })), "The text of the note: a list of paragraphs, each a list of sentences"),
 };
 const TITLES = { titles: list({ type: "string" }, "The titles, the best one first") };

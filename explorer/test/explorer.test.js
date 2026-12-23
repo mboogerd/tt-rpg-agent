@@ -361,3 +361,11 @@ test("other titles are suggested from the same details, and a new one goes into 
   assert.deepEqual([D.current(draft).title, D.current(draft).text[0][0].text, D.current(draft).text[0][0].from], ["Old $& Bo", "Old $& Bo fears Jan (older).", "you"]);
   assert.equal(draft.versions.length, 3);
 });
+
+test("the links of the chosen spot are told, also when nothing is written at the other end", () => {
+  const w = osk(), d = W.dimension(w, "membership");
+  W.addPartition(d, "Mirror Keepers"); W.addPartition(d, "Old Families");
+  W.link(d, "Mirror Keepers", "ration the light of", "Old Families");
+  const draft = { ...D.newDraft("organization", { membership: ["Mirror Keepers"] }), place: "itself" };
+  assert.match(P.propose(w, draft, [], D.current(draft)).prompt, /describes this itself: Mirror Keepers \(Mirror Keepers, ration the light of Old Families\)/);
+});
