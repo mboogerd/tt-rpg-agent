@@ -4,6 +4,8 @@ A text game for one player. You give a small seed, the game master grows a world
 
 It follows [the game master's process and the split between code and agents](https://github.com/mboogerd/tt-rpg-agent/pull/8), with the starter rules as its rule system. The aim is to find out by playing whether the process is acceptably consistent and fun. It is not the final architecture.
 
+The next step follows [these principles](PRINCIPLES.md).
+
 ## Running it
 
 - **To play:** the page is published as a private artifact on claude.ai. It asks Claude on the player's own account, so it needs no key or server.
