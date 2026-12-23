@@ -7,7 +7,7 @@
 //              from: the title of a gathered note, "you" or "invented"
 import * as P from "./prompts.js";
 import { gather, placing, spot } from "./relations.js";
-import { CONNECTIONS, addNote, addPartition, checkTitle, connect, connected, describing, dimension, link, partition, retitle, type } from "./world.js";
+import { CONNECTIONS, meant, premise, addNote, addPartition, checkTitle, connect, connected, describing, dimension, link, partition, retitle, type } from "./world.js";
 
 const OPEN = 3; // questions that are always open
 
@@ -46,10 +46,11 @@ export async function inquire(ask, w, draft, instruction) {
   change(draft, { ...v, questions: await moreQuestions(ask, w, draft, v) });
 }
 
-export async function answer(ask, w, draft, question, said) {
+// Works in one or more answers: [{ question, answer }].
+export async function answer(ask, w, draft, answers) {
   const v = current(draft);
   await rewrite(ask, w, draft, {
-    ...v, answers: [...v.answers, { question, answer: said }], questions: v.questions.filter((q) => q.question !== question),
+    ...v, answers: [...v.answers, ...answers], questions: v.questions.filter((q) => !answers.some((a) => a.question === q.question)),
   });
 }
 
@@ -57,7 +58,7 @@ export async function answer(ask, w, draft, question, said) {
 export async function ignore(ask, w, draft, question) {
   const v = current(draft);
   const next = { ...v, ignored: [...v.ignored, question], questions: v.questions.filter((q) => q.question !== question) };
-  change(draft, { ...next, questions: [...next.questions, ...await moreQuestions(ask, w, draft, next)] });
+  change(draft, { ...next, questions: inPlace(v.questions, next.questions, await moreQuestions(ask, w, draft, next)) });
 }
 
 // Steers the note, and the open questions if there are any.
@@ -71,7 +72,13 @@ const instructed = (v, instruction) => (instruction ? { ...v, instructions: [...
 async function rewrite(ask, w, draft, v) {
   const check = (f) => [...checkNote(f), ...checkQuestions(f, v, OPEN - reviewed(f, v).length)];
   const form = await ask(P.rewrite(w, draft, gathered(w, draft), v, OPEN), check);
-  change(draft, { ...v, ...note(form), questions: [...reviewed(form, v), ...newQuestions(form, v)].slice(0, OPEN) });
+  change(draft, { ...v, ...note(form), questions: inPlace(current(draft).questions, reviewed(form, v), newQuestions(form, v)) });
+}
+
+// A new question takes the place of the one that went, so the others stay where they were.
+function inPlace(before, still, fresh) {
+  const rest = [...fresh];
+  return [...before.map((q) => still.find((s) => s.question === q.question) || rest.shift()).filter(Boolean), ...rest].slice(0, OPEN);
 }
 
 async function moreQuestions(ask, w, draft, v) {
@@ -80,24 +87,55 @@ async function moreQuestions(ask, w, draft, v) {
   return newQuestions(form, v).slice(0, missing);
 }
 
+// ---- The first places and groups ----
+
+// Suggests partitions, and links between them, from what the world as a whole is like.
+export async function beginnings(ask, w) {
+  const usable = (f) => list(f.partitions).filter((p) => filled(p?.name) && dimension(w, p.dimension) && p.dimension !== CONNECTIONS
+    && !meant(names(dimension(w, p.dimension)), p.name));
+  const form = await ask(P.beginnings(w, premise(w)), (f) => (usable(f).length ? [] : ["there are no new partitions in it"]));
+  return { partitions: usable(form), links: list(form.links).filter((l) => dimension(w, l?.dimension) && filled(l.says)) };
+}
+const names = (d) => d.partitions.map((p) => p.name);
+
+// Adds the ones you chose. What was inside something you left out goes to the outermost partition of space, or stands by itself.
+export function begin(w, { partitions, links }) {
+  const outermost = premise(w).opens.space;
+  const todo = [...partitions];
+  while (todo.length) {
+    const ready = todo.findIndex((p) => meant(names(dimension(w, p.dimension)), p.in));
+    const [p] = todo.splice(Math.max(ready, 0), 1), d = dimension(w, p.dimension);
+    if (!meant(names(d), p.name)) addPartition(d, p.name.trim(), meant(names(d), p.in) || (p.dimension === "space" ? outermost : null));
+  }
+  for (const l of links) {
+    const d = dimension(w, l.dimension), [from, to] = [l.from, l.to].map((n) => meant(names(d), n));
+    if (from && to && from !== to) link(d, from, l.says.trim(), to);
+  }
+}
+
 // ---- What a note introduces ----
+
+const SKETCHES = 3; // at most, for each kept note
 
 // Finds who and what the draft mentions: new things, which become sketches, and notes that exist already.
 // While it reads all titles anyway, it also points out notes that may be about the same thing.
 export async function introductions(ask, w, draft) {
   const v = current(draft);
-  const form = await ask(P.introductions(w, draft, v), (f) => list(f.introduced).filter((x) => taken(w, x?.name) || x?.name === v.title)
-    .map((x) => `there is already a note called "${x.name}", so it belongs under "known" or nowhere`));
-  const find = (title) => w.notes.find((n) => n.title === title && n.id !== draft.of);
+  const titles = [...w.notes.map((n) => n.title), v.title];
+  const form = await ask(P.introductions(w, draft, v, SKETCHES), (f) => list(f.introduced).filter((x) => meant(titles, x?.name))
+    .map((x) => `there is already a note called "${meant(titles, x.name)}", so it belongs under "known" or nowhere`));
+  const find = (title) => w.notes.find((n) => n.title === meant(titles, title) && n.id !== draft.of);
+  const place = (p) => { const d = p?.dimension !== CONNECTIONS && dimension(w, p?.dimension); return { dimension: p?.dimension, partition: d && meant(names(d), p.partition) }; };
+  const known = (dim, name) => (dim && meant(names(dimension(w, dim)), name)) || name.trim(); // a place that is there keeps its name
   return {
     introduced: list(form.introduced).filter((x) => filled(x?.name) && filled(x.text) && filled(x.connection) && type(w, x.type))
-      .map((x) => ({ ...x, places: list(x.places).filter((p) => p?.dimension !== CONNECTIONS && dimension(w, p?.dimension) && partition(dimension(w, p.dimension), p.partition)) })),
-    known: list(form.known).filter((x) => find(x?.title) && filled(x.connection)),
+      .map((x) => ({ ...x, name: known(type(w, x.type).opens, x.name), places: list(x.places).map(place).filter((p) => p.partition) }))
+      .filter((x, i, all) => !meant(all.slice(0, i).map((y) => y.name), x.name)).slice(0, SKETCHES),
+    known: list(form.known).filter((x) => find(x?.title) && filled(x.connection)).map((x) => ({ ...x, title: find(x.title).title })),
     overlaps: list(form.overlaps).map((o) => ({ ids: [find(o?.one)?.id, find(o?.other)?.id], why: o?.why || "" }))
       .filter(({ ids }) => ids[0] && ids[1] && ids[0] !== ids[1] && !w.overlaps.some((o) => ids.every((id) => o.ids.includes(id)))),
   };
 }
-const taken = (w, name) => w.notes.some((n) => n.title.toLowerCase() === String(name).trim().toLowerCase());
 
 // A sketch says only what the note that introduced it said. It is not detailed any further, so it introduces nothing itself.
 function sketch(w, note, { name, type: kind, text, connection, places }) {

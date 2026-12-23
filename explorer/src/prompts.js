@@ -14,7 +14,7 @@ function setting(w, draft, gathered, v) {
 A good note of this type settles: ${t.settles || "what matters most about it"}.`
     + block("Where the note sits", lines(spot(w, draft), (p) => `${p.dimension.name}: ${place(w, draft, p)}`) || "Nowhere in particular yet.")
     + block("Notes around it", gathered.map(({ note, relations }) =>
-      `### ${note.title} (${note.type}${note.sketch ? ", only sketched so far" : ""})\nHow it relates to the new note:\n${lines(relations, describe)}${block2("How it is connected to other notes", connectionsOf(w, note))}\n\n${note.body}`).join("\n\n"))
+      `### ${note.title} (${note.type}${note.sketch ? ", only sketched so far" : ""})\n${relations.length ? `How it relates to the new note:\n${lines(relations, describe)}` : "It says what the world as a whole is like."}${block2("How it is connected to other notes", connectionsOf(w, note))}\n\n${note.body}`).join("\n\n"))
     + (gathered.length ? `\n\nThese notes are inputs that steer your imagination. They are not rules: carry something over, contrast with it, or leave it aside. Pay attention to how each one relates to the new note. What is above it is its surroundings, what is below it is a detail within it, and what is apart from it is a neighbour, a predecessor or something else, as its links say. Where notes pull in different directions, that tension is often the most interesting material. Never make the new note a summary or an average of them. If you need someone or something that is already there, consider using it before you invent another.` : "")
     + block("Chosen so far", lines(v.answers, (a) => `${a.question} Answer: ${a.answer}`))
     + block("Directions that did not interest them", v.ignored.length ? `${lines(v.ignored, String)}\nLeave these points out of the note, and do not ask about them or anything close to them again.` : "")
@@ -66,6 +66,14 @@ const INTRODUCTIONS = {
   overlaps: list(object({ one: text("The exact title of an existing note"), other: text("The exact title of another"), why: text("Why they may be the same, in one short sentence") }), "Usually empty"),
 };
 
+const BEGINNINGS = {
+  partitions: list(object({
+    dimension: text("The exact name of a dimension"), name: text("A short name"),
+    in: text("The partition it is inside, existing or new. Empty if it is not inside anything"),
+  })),
+  links: list(object({ dimension: text("The exact name of a dimension"), from: { type: "string" }, says: text('Words that read well between the two names, such as "a bridge to"'), to: { type: "string" } }), "How partitions of one dimension are linked. Often empty"),
+};
+
 // ---- The questions to Claude ----
 
 const QUESTIONS = `Good questions ask first about what would change the note most: what its type should settle, and where the notes around it disagree. Each question is about one thing, in one short sentence. Its two to four options are short, specific, and differ in kind, not in degree. No option says "other" or "none", because the person can always answer freely.
@@ -98,13 +106,21 @@ The person builds this note by answering questions and giving instructions. Do t
 ${QUESTIONS}
 ${STYLE}` });
 
-export const introductions = (w, draft, v) => ({ form: object(INTRODUCTIONS), prompt: `You help someone build an imaginary world, one note at a time. The world is called ${quote(w.title)}. They are about to keep this note of type "${draft.type}":
+export const introductions = (w, draft, v, most) => ({ form: object(INTRODUCTIONS), prompt: `You help someone build an imaginary world, one note at a time. The world is called ${quote(w.title)}. They are about to keep this note of type "${draft.type}":
 
 ## ${v.title}
 ${v.text.map((p) => p.map((s) => s.text).join(" ")).join("\n\n")}${block("Existing notes", lines(w.notes.filter((n) => n.id !== draft.of), (n) => `${n.title} (${n.type}${n.sketch ? ", sketch" : ""}): ${n.body.length > 240 ? `${n.body.slice(0, 240)}…` : n.body.replace(/\s+/g, " ")}`))}${block("Dimensions and their partitions", lines(w.dimensions.filter((d) => d.partitions.length), (d) => `${d.name}: ${d.partitions.map((p) => p.name).join(", ")}`))}${block("Types of notes", lines(w.types, (t) => `${t.name}: ${t.settles}`))}
 
 ## Your task
-1. introduced: list who and what this note brings into the world that has no note yet, and that someone may want to know more about. Only particular ones, such as "the harbour master" or "a hidden salt store", not general ones, such as "fishermen" or "a boat". At most five, the most promising first. Often there are fewer, or none.
+1. introduced: list who and what this note brings into the world that has no note yet, and that someone may want to know more about. Only particular ones, such as "the harbour master" or "a hidden salt store", not general ones, such as "fishermen" or "a boat". At most ${most}, and only what this note leans on or leaves open: a passing mention does not count. Often there is just one, or none.
 2. known: list the existing notes that this note mentions or is directly tied to. If something it mentions is probably the same as an existing note, it belongs here. Being in the same place or time is not enough.
 3. overlaps: list pairs of existing notes that are probably about one and the same person, place or thing. Leave out any doubtful pair.
 Use the language of the note.` });
+
+export const beginnings = (w, whole) => ({ form: object(BEGINNINGS), prompt: `You help someone build an imaginary world, one note at a time. The world is called ${quote(w.title)}. This is what it is like:
+
+${whole.body}${block("Its dimensions, with their partitions so far", lines(w.dimensions, (d) => `${d.name}: ${d.partitions.map((p) => p.name).join(", ") || "none yet"}`))}
+
+## Your task
+Suggest the first partitions, so that there is somewhere to start: 4 to 8 in all. Begin with what the description names or clearly implies, such as its places, groups, peoples and periods. Then add only what it calls for. Leave a dimension alone if the description says nothing about it. Link partitions where the way they are connected matters. Give names only, because the notes about them come later.
+Use the language of the description.` });

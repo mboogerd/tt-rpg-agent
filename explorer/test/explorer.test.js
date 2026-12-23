@@ -61,8 +61,8 @@ test("asking: answers write the note, ignored questions are stored, three stay o
   const prompts = [];
   const ask = (form) => async ({ prompt }, check) => { prompts.push(prompt); assert.deepEqual(check(form), []); return form; };
   await D.inquire(ask({ questions: [q(1), q(2), q(3)] }), w, draft);
-  await D.answer(ask({ title: "Jan", paragraphs: text("you"), open_questions: review(true, false), questions: [q(4), q(5)] }), w, draft, "Question 1?", "a");
-  assert.deepEqual(D.current(draft).questions.map((x) => x.question), ["Question 2?", "Question 4?", "Question 5?"]);
+  await D.answer(ask({ title: "Jan", paragraphs: text("you"), open_questions: review(true, false), questions: [q(4), q(5)] }), w, draft, [{ question: "Question 1?", answer: "a" }]);
+  assert.deepEqual(D.current(draft).questions.map((x) => x.question), ["Question 4?", "Question 2?", "Question 5?"]);
   assert.match(prompts[1], /Question 1\? Answer: a/);
   await D.ignore(ask({ questions: [q(6)] }), w, draft, "Question 4?");
   assert.deepEqual(D.current(draft).ignored, ["Question 4?"]);
@@ -192,10 +192,10 @@ test("a question is not asked twice, and open questions get options that fit", a
     { ...form, questions: [{ question: "What does this person fear most in the Ruin?", options: ["x", "y"] }] },
   ]);
   const seen = [];
-  await D.answer(asker(null, (what) => seen.push(what)), w, draft, "Are they alive?", "No");
+  await D.answer(asker(null, (what) => seen.push(what)), w, draft, [{ question: "Are they alive?", answer: "No" }]);
   assert.equal(seen.filter((x) => x === "Sent back").length, 2);
   assert.deepEqual(D.current(draft).questions.map((x) => [x.question, x.options[0]]),
-    [["Who depends on them?", "A ghost"], [ruin, "Gold"], ["What does this person fear most in the Ruin?", "x"]]);
+    [["What does this person fear most in the Ruin?", "x"], ["Who depends on them?", "A ghost"], [ruin, "Gold"]]);
 });
 
 // ---- Sketches and connections ----
@@ -280,8 +280,69 @@ test("deleting a sketch takes its unused partition along", async () => {
 
 test("the question about introductions is well formed", async () => {
   const world = await keptSeller(), draft = D.further(byTitle(world, "Mother Brine"));
-  const p = P.introductions(world, draft, D.current(draft));
+  const p = P.introductions(world, draft, D.current(draft), 3);
   assert.doesNotMatch(p.prompt, /undefined|\[object/);
   assert.ok(JSON.stringify(p.form).length < 4000);
   if (process.env.SHOW) console.log(p.prompt, "\n=====\n", P.propose(world, D.further(byTitle(world, "The hidden store")), gather(world, D.further(byTitle(world, "The hidden store"))), D.current(D.further(byTitle(world, "The hidden store")))).prompt);
+});
+
+// ---- What the first evaluation brought ----
+
+const osk = () => {
+  const w = W.newWorld("The Well of Osk");
+  W.addNote(w, { title: "The world", type: "location", opens: { space: "The world" }, body: "A city down a dry well." });
+  return w;
+};
+
+test("what the world is like always comes along, also after a rename, unless it is left out", () => {
+  const w = osk(), draft = D.newDraft("culture", { time: ["Now"] });
+  const asked = () => P.propose(w, draft, D.gathered(w, draft), D.current(draft)).prompt;
+  assert.match(asked(), /what the world as a whole is like\.\n\nA city down a dry well/);
+  W.retitle(w, w.notes[0], "Osk");
+  assert.match(asked(), /A city down a dry well/);
+  draft.selection.space = ["Osk"];
+  assert.equal(D.gathered(w, draft).length, 1);
+  draft.leftOut = [w.notes[0].id];
+  assert.doesNotMatch(asked(), /dry well/);
+  assert.equal(D.gathered(w, D.further(w.notes[0])).length, 0);
+});
+
+test("a place that is there is not sketched a second time, and three sketches is the most", async () => {
+  const w = osk(), draft = D.newDraft("person", {});
+  W.addPartition(W.dimension(w, "space"), "Lantern Ring", "The world");
+  D.change(draft, { title: "Keeper", text: text("you") });
+  const x = (name, type = "person") => ({ name, type, text: "T.", connection: "knows", places: [{ dimension: "space", partition: "the lantern ring" }] });
+  const found = await D.introductions(async () => ({ introduced: [x("the Lantern Ring", "location"), x("Ann"), x("ann"), x("Bo"), x("Cy")], known: [{ title: "the World", connection: "fears" }], overlaps: [] }), w, draft);
+  assert.deepEqual(found.introduced.map((i) => i.name), ["Lantern Ring", "Ann", "Bo"]);
+  D.keep(w, draft, found);
+  assert.deepEqual(W.dimension(w, "space").partitions.map((p) => p.name), ["The world", "Lantern Ring"]);
+  assert.deepEqual(byTitle(w, "Ann").links.space, ["Lantern Ring"]);
+  assert.equal(byTitle(w, "Keeper").connections[0].to, "The world");
+});
+
+test("several answers go together, and new questions take the places of the answered ones", async () => {
+  const w = osk(), draft = D.newDraft("person", {});
+  D.change(draft, { questions: ["Who is it?", "What do they fear?", "Where do they sleep?"].map((question) => ({ question, options: ["a", "b"] })) });
+  const fresh = ["Which debt is unpaid?", "How did the war end?"].map((question) => ({ question, options: ["a", "b"] }));
+  await D.answer(async (p, check) => { const f = { title: "T", paragraphs: text("you"), open_questions: [{ number: 1, options: ["c", "d"] }], questions: fresh }; assert.deepEqual(check(f), []); return f; },
+    w, draft, [{ question: "Who is it?", answer: "Jan" }, { question: "Where do they sleep?", answer: "Here" }]);
+  const v = D.current(draft);
+  assert.deepEqual(v.questions.map((q) => q.question), ["Which debt is unpaid?", "What do they fear?", "How did the war end?"]);
+  assert.equal(v.answers.length, 2);
+});
+
+test("the first places and groups come from what the world is like", async () => {
+  const w = osk();
+  assert.doesNotMatch(P.beginnings(w, W.premise(w)).prompt, /undefined/);
+  const p = (dimension, name, within) => ({ dimension, name, in: within });
+  const found = await D.beginnings(async (q, check) => {
+    assert.equal(check({ partitions: [p("space", "the World", "")] }).length, 1);
+    return { partitions: [p("space", "Gallery", "Mirror Ring"), p("space", "Mirror Ring", "The world"), p("space", "Cell", "Lost"), p("membership", "Wardens", ""), p("nowhere", "X", "")],
+      links: [{ dimension: "space", from: "the Mirror Ring", says: "above", to: "Cell" }, { dimension: "space", from: "Gone", says: "x", to: "Cell" }] };
+  }, w);
+  D.begin(w, found);
+  const d = W.dimension(w, "space");
+  assert.deepEqual(d.partitions.map((x) => [x.name, x.in]), [["The world", null], ["Mirror Ring", "The world"], ["Gallery", "Mirror Ring"], ["Cell", "The world"]]);
+  assert.deepEqual(d.links, [{ from: "Mirror Ring", says: "above", to: "Cell" }]);
+  assert.equal(W.partition(W.dimension(w, "membership"), "Wardens").in, null);
 });

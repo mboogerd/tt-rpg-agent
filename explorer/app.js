@@ -27,6 +27,8 @@ const opening = openStore();
 let store, id = null, world = null, saved = new Map();
 let draft = null, busy = null, message = "", bad = false, asked = "";
 let editing = false, source = "";       // the draft is being edited by hand; where the last clicked sentence came from
+let kept = null;                        // the id of the note you just kept
+const picked = new Map();               // answers on their way to Claude, by question
 const typed = {};                       // free answers that are not sent yet
 const open = new Set(["space", "time"]); // unfolded dimensions
 
@@ -78,6 +80,7 @@ async function openWorld(at) {
   id = at; world = w; saved = filesOf(w);
   try { localStorage.setItem("explorer-world", at); } catch { /* it then opens on the list */ }
   draft = fitting(memory.load()) || firstDraft();
+  kept = null; picked.clear();
   message = ""; asked = "";
   $("start").hidden = true; $("desk").hidden = false;
   render();
@@ -118,7 +121,7 @@ async function work(text, step) {
   if (busy === mine) { busy = null; render(); }
   return done;
 }
-const stop = () => { busy?.abort(); busy = null; say("Stopped."); render(); };
+const stop = () => { busy?.abort(); busy = null; picked.clear(); say("Stopped."); render(); };
 
 // ---- Rendering ----
 
@@ -209,7 +212,9 @@ function renderSheet() {
   const v = D.current(draft), begun = draft.versions.length > 1;
   const parts = [];
   if (!begun) {
-    const begin = async (text, step) => { const wish = $("instruction").value.trim(); if (await work(text, (...args) => step(...args, wish))) $("instruction").value = ""; };
+    const begin = async (text, step) => { const wish = $("instruction").value.trim(); if (await work(text, (...args) => step(...args, wish))) { $("instruction").value = ""; kept = null; render(); } };
+    if (kept && !draft.of) parts.push(...keptNote());
+    if (W.premise(world) && world.notes.length === 1) parts.push(el("div", { className: "hint" }, "There is hardly anywhere to start yet.", button("Suggest first places and groups", suggestBeginnings, { id: "beginnings", disabled: !!busy })));
     if (v.text.length) parts.push(el("h2", { textContent: v.title }), ...v.text.map((p) => el("p", { textContent: p.map((s) => s.text).join(" ") })));
     parts.push(el("div", { className: "row" },
       button("Propose", () => begin("Writing a note…", D.propose), { className: "go", id: "propose", disabled: !!busy }),
@@ -229,13 +234,13 @@ function renderSheet() {
         ...v.text.map((p) => el("p", {}, ...p.flatMap((s) => [el("span", { className: `s ${kinds[s.from] ?? "carried"}`, textContent: s.text, onclick: () => { source = s.from === "you" ? "Chosen by you." : s.from === "invented" ? "Invented." : `Carried over from ${s.from}.`; render(); } }), " "]))),
         el("p", { className: "soft key" }, ...(source ? [source] : [el("span", { className: "s carried", textContent: "Carried over" }), el("span", { className: "s you", textContent: "Chosen by you" }), "The rest is invented. Click a sentence to see where it came from."])));
     } else parts.push(el("p", { className: "soft", textContent: "The note appears here once you answer a question." }));
-    parts.push(...v.questions.map((q, i) => questionBox(q, i)));
     parts.push(el("div", { className: "row" },
       v.text.length > 0 && button("Keep this note", keepDraft, { className: "go", disabled: !!busy }),
       v.questions.length > 0 && button("Propose the rest", () => work("Finishing the note…", D.propose), { disabled: !!busy }),
       !v.questions.length && button("Ask me questions", () => work("Thinking of questions…", D.inquire), { disabled: !!busy }),
       v.text.length > 0 && button("Edit", () => { editing = true; render(); }, { disabled: !!busy }),
       button("Drop", () => confirmBox("Drop this draft and all its versions?", "Drop it", fresh), { className: "text", disabled: !!busy })));
+    parts.push(...v.questions.map((q, i) => questionBox(q, i)));
   }
   fill($("sheet"), ...parts);
 }
@@ -260,13 +265,29 @@ function editForm(v) {
     button("Cancel", () => { editing = false; render(); }))];
 }
 
+// While Claude works an answer in, you can answer the other questions. Those go together in the next round.
+async function sendAnswer(question, said) {
+  if (!said.trim() || picked.has(question) || (busy && !picked.size)) return;
+  picked.set(question, said.trim());
+  render();
+  if (busy) return;
+  while (picked.size) {
+    const round = [...picked];
+    const done = await work("Working your answer in…", (...args) => D.answer(...args, round.map(([question, answer]) => ({ question, answer }))));
+    if (!done) { picked.clear(); break; }
+    for (const [q] of round) { picked.delete(q); delete typed[q]; }
+  }
+  render();
+}
+
 function questionBox({ question, options }, i) {
-  const send = (said) => said.trim() && work("Working your answer in…", async (...args) => { await D.answer(...args, question, said.trim()); delete typed[question]; });
+  const send = (said) => sendAnswer(question, said);
+  const said = picked.get(question), locked = said != null || (!!busy && !picked.size);
   const free = el("input", { type: "text", id: `free-${i}`, value: typed[question] || "", placeholder: "Or answer in your own words", ariaLabel: `Your own answer to: ${question}`, oninput: (e) => { typed[question] = e.target.value; } });
   free.onkeydown = (e) => { if (e.key === "Enter") send(free.value); };
   return el("div", { className: "q" }, el("b", { textContent: question }),
-    el("div", { className: "pick" }, ...options.map((o) => button(o, () => send(o), { disabled: !!busy }))),
-    el("div", { className: "free" }, free, button("Answer", () => send(free.value), { disabled: !!busy }),
+    el("div", { className: "pick" }, ...options.map((o) => button(o, () => send(o), { disabled: locked, aria: { pressed: o === said } }))),
+    el("div", { className: "free" }, free, button("Answer", () => send(free.value), { disabled: locked }),
       button("Ignore", () => work("Thinking of another question…", (...args) => D.ignore(...args, question)), { className: "text", disabled: !!busy })));
 }
 
@@ -286,6 +307,7 @@ function renderRight() {
     const out = draft.leftOut.includes(note.id);
     return el("div", { className: `near${out && relations ? " out" : ""}` },
       button(note.title, () => showNote(note), { className: "title" }), el("span", { className: "soft", textContent: ` ${note.type}${note.sketch ? ", sketch" : ""}` }),
+      relations && !relations.length && el("p", { className: "soft", textContent: "What the world as a whole is like" }),
       relations && el("ul", {}, ...relations.map((r) => { const [dim, ...rest] = describe(r).split(": "); return el("li", {}, el("b", { textContent: `${dim}: ` }), rest.join(": ")); })),
       relations && button(out ? "Use it again" : "Leave it out", () => { draft.leftOut = out ? draft.leftOut.filter((x) => x !== note.id) : [...draft.leftOut, note.id]; changed(); }, { className: "soft", disabled: !!busy }));
   };
@@ -301,22 +323,53 @@ function renderRight() {
 
 // ---- Keeping, and kept notes ----
 
+// A list to untick what you don't want.
+const choices = (items, text) => items.map((x) => {
+  const tick = el("input", { type: "checkbox", checked: true });
+  return { x, tick, row: el("label", { className: "choice" }, tick, el("span", {}, ...text(x))) };
+});
+const ticked = (list) => list.filter((c) => c.tick.checked).map((c) => c.x);
+
+async function suggestBeginnings() {
+  let found;
+  if (!await work("Thinking of places and groups to start with…", async (ask, w) => { found = await D.beginnings(ask, w); })) return;
+  const rows = choices(found.partitions, (p) => [el("b", { textContent: p.name }), ` ${p.dimension}`, p.in && el("span", { className: "soft", textContent: `In ${p.in}` })].filter(Boolean));
+  box(el("h2", { textContent: "Somewhere to start" }), ...rows.map((c) => c.row),
+    button("Add these", () => alter((w) => D.begin(w, { partitions: ticked(rows), links: found.links }), () => {
+      for (const { x } of rows) open.add(x.dimension);
+      $("dialog").close(); render();
+    }), { className: "go" }));
+}
+
+// The note you just kept, to read it and go on from there.
+function keptNote() {
+  const note = world.notes.find((n) => n.id === kept);
+  if (!note) return [];
+  const sketches = world.notes.filter((n) => n.sketch && n.seededBy.includes(note.title));
+  return [el("section", { className: "kept" },
+    el("h2", { textContent: note.title }), ...note.body.split(/\n\s*\n/).map((p) => el("p", { textContent: p })),
+    el("div", { className: "row" },
+      ...sketches.map((n) => button(`Write out "${n.title}"`, () => takeUp(n), { disabled: !!busy })),
+      button("Connect something new to it", () => { draft.selection[W.CONNECTIONS] = [note.title]; open.add(W.CONNECTIONS); changed(); }, { disabled: !!busy || draft.selection[W.CONNECTIONS]?.includes(note.title) }),
+      button("Open it", () => showNote(note), { className: "text" })))];
+}
+
+function takeUp(note) {
+  const go = () => { $("dialog").close(); draft = D.further(note); clearDraft(); say(""); $("desk").dataset.tab = "middle"; changed(); };
+  if (draft.versions.length > 1) confirmBox("Drop the draft you are working on?", "Drop it", go); else go();
+}
+
 // First looks for what the note introduces. If there is anything, you choose what comes along.
 async function keepDraft() {
   try { W.checkTitle(world, D.current(draft).title, ownNote()); } catch (e) { say(`${e.message} Use Edit to change the title.`, true); return; }
   let found = {};
   const done = await work("Looking for who and what this note introduces…", async (...args) => { found = await D.introductions(...args); });
   if (!done && !bad) return; // stopped
-  const choices = (items, text) => items.map((x) => {
-    const tick = el("input", { type: "checkbox", checked: true });
-    return { x, tick, row: el("label", { className: "choice" }, tick, el("span", {}, ...text(x))) };
-  });
   const title = D.current(draft).title;
   const introduced = choices(found.introduced || [], (x) => [el("b", { textContent: x.name }), ` ${x.type}`, el("span", { className: "soft", textContent: `${x.text}${x.places.length ? ` In ${x.places.map((p) => p.partition).join(", ")}.` : ""}` })]);
   const known = choices(found.known || [], (x) => [`${title}, ${x.connection} `, el("b", { textContent: x.title })]);
   const finish = () => {
-    const ticked = (list) => list.filter((c) => c.tick.checked).map((c) => c.x);
-    alter((w) => D.keep(w, draft, { introduced: ticked(introduced), known: ticked(known), overlaps: found.overlaps }), () => { $("dialog").close(); fresh(); say(`Kept. "${title}" is part of the world.`); });
+    alter((w) => { kept = D.keep(w, draft, { introduced: ticked(introduced), known: ticked(known), overlaps: found.overlaps }).id; }, () => { $("dialog").close(); fresh(); say(`Kept. "${title}" is part of the world.`); });
   };
   if (done && !introduced.length && !known.length) { box(); finish(); return; }
   box(el("h2", { textContent: `Keep "${title}"` }),
@@ -376,7 +429,7 @@ function showNote({ id: at }) {
   const copied = el("span", { className: "soft" });
   box(el("p", { className: "soft", textContent: `${note.sketch ? "A sketch of" : ""} ${note.sketch ? a(note.type) : a(note.type).replace(/^a/, "A")}${Object.entries(note.opens).map(([d, p]) => `, describing ${p} in ${d}`).join("")}` }),
     title, body,
-    button(note.sketch ? "Write it out" : "Draft it further", () => { const go = () => { $("dialog").close(); draft = D.further(note); clearDraft(); say(""); $("desk").dataset.tab = "middle"; changed(); }; if (draft.versions.length > 1) confirmBox("Drop the draft you are working on?", "Drop it", go); else go(); }, { className: note.sketch ? "go" : "", disabled: !!busy }),
+    button(note.sketch ? "Write it out" : "Draft it further", () => takeUp(note), { className: note.sketch ? "go" : "", disabled: !!busy }),
     button("Save changes", () => again((n, w) => { W.retitle(w, n, title.value); n.body = body.value.trim(); }), { className: note.sketch ? "" : "go" }),
     el("h3", { textContent: "Connected to" }),
     el("div", { className: "row" }, ...W.dimension(world, W.CONNECTIONS).links.filter((l) => l.from === note.title || l.to === note.title).map((l) => {

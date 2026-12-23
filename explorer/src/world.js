@@ -62,6 +62,13 @@ export const partition = (d, name) => d.partitions.find((p) => p.name === name);
 export const inside = (d, name) => d.partitions.filter((p) => p.in === name);
 export const describing = (w, dim, name) => w.notes.find((n) => n.opens[dim] === name);
 
+// Finds a name that is meant to be the same: capitals and a leading article make no difference.
+const loose = (name) => String(name || "").trim().toLowerCase().replace(/^(the|an?|de|het|een) /, "");
+export const meant = (names, name) => names.find((n) => n === name) ?? names.find((n) => loose(n) === loose(name));
+
+// The note that says what the world as a whole is like: it describes the first, outermost partition of space.
+export const premise = (w) => { const d = dimension(w, "space"); return d && describing(w, "space", inside(d, null)[0]?.name); };
+
 // Everything that contains a partition, from the smallest outwards.
 export function containers(d, name) {
   const up = partition(d, name)?.in;

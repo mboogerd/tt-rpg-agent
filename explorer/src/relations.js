@@ -1,5 +1,5 @@
 // How a kept note relates to the spot a new note will take, and which notes are gathered for it.
-import { CONNECTIONS, containers, dimension, partition, positions, addPartition, link, type } from "./world.js";
+import { CONNECTIONS, premise, containers, dimension, partition, positions, addPartition, link, type } from "./world.js";
 
 const STEPS = 2;  // notes further away than this are not gathered
 const MOST = 30;  // more notes than this do not help, and make the question to Claude slow
@@ -113,9 +113,10 @@ function close(d, r) {
 }
 
 // Every kept note that is near the spot in at least one dimension, with all its relations to the spot.
+// What the world as a whole is like always comes along, also when the spot says nothing about space.
 export function gather(w, draft) {
-  const parts = spot(w, draft);
-  return w.notes.filter((note) => note.id !== draft.of)
+  const parts = spot(w, draft), whole = premise(w);
+  const found = w.notes.filter((note) => note.id !== draft.of)
     .map((note) => {
       const relations = parts.flatMap(({ dimension: d, at }) => positions(note, d.name).flatMap((from) => at.map((to) => {
         const r = { dimension: d.name, from, to, ...relation(d, from, to) };
@@ -126,4 +127,6 @@ export function gather(w, draft) {
     .filter((g) => g.near)
     .sort((a, b) => b.near - a.near)
     .slice(0, MOST);
+  if (whole && whole.id !== draft.of && !found.some((g) => g.note === whole)) found.push({ note: whole, relations: [], near: 0 });
+  return found;
 }

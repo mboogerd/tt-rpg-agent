@@ -33,10 +33,13 @@ Claude answers by filling in a form, offered as a tool (`src/claude.js`), so the
 ## Choices the spec leaves open
 
 - A note that opens a partition, such as a location, takes its place inside what you selected, next to it, or describes the selected partition itself.
+- The note on the outermost partition of space ("The world" at first) says what the world as a whole is like. It always comes along, unless you leave it out.
+- Names are compared without capitals and leading articles, so "the Lantern Ring" is the Lantern Ring that is there.
+- Answers you give while Claude is working go together in the next round.
 - At most 30 notes are gathered, those that are near in most dimensions first.
 - Partition names are unique within a dimension, and note titles within a world, so that files can refer to them by name.
 - Going back to an earlier version also brings back its questions, answers and instructions.
-- Keeping a note first asks Claude what it introduces, at most five things. If that fails, the note can be kept without it.
+- Keeping a note first asks Claude what it introduces, at most three things. If that fails, the note can be kept without it.
 - That same question looks for notes that may be the same. Merging puts both texts in one note, and only works for notes that take the same kind of place.
 - Deleting a sketch also deletes the partition it brought along, unless something else uses it by now.
 - The draft is remembered in the browser. Only kept notes are saved with the world.
