@@ -1,7 +1,7 @@
 // The page. It shows the state, passes on what you do, and saves. What happens is in src/, starting with drafting.js.
 import * as W from "./src/world.js";
 import * as D from "./src/drafting.js";
-import { describe, gather, placing, placings, undescribed } from "./src/relations.js";
+import { describe, gather, placing, placings, readChain, undescribed } from "./src/relations.js";
 import { asker, trouble } from "./src/claude.js";
 import { filesOf, openStore } from "./src/store.js";
 import { fileName, toFile } from "./src/files.js";
@@ -90,6 +90,7 @@ const firstDraft = () => D.newDraft(world.types[0].name, W.partition(W.dimension
 function fitting(d) {
   if (!d?.versions?.length) return null;
   if (!W.type(world, d.type)) d.type = world.types[0].name;
+  if (d.of && !world.notes.some((n) => n.id === d.of)) return null;
   for (const [name, chosen] of Object.entries(d.selection)) {
     const dim = W.dimension(world, name);
     d.selection[name] = dim ? chosen.filter((p) => W.partition(dim, p)) : [];
@@ -146,9 +147,9 @@ function renderTabs() {
 function renderLeft() {
   $("left").replaceChildren(
     ...world.dimensions.map((d) => {
-      const chosen = draft.selection[d.name] || [];
+      const chosen = draft.selection[d.name] || [], fixed = !!ownNote()?.opens[d.name];
       const rows = (within, depth) => W.inside(d, within).flatMap((p) => [
-        button(p.name, () => toggle(d.name, p.name), { id: `part-${d.name}-${p.name}`, className: `part${W.describing(world, d.name, p.name) ? " noted" : ""}`, style: `padding-left:${6 + depth * 18}px`, disabled: !!busy, aria: { pressed: chosen.includes(p.name) } }),
+        button(p.name, () => toggle(d.name, p.name), { id: `part-${d.name}-${p.name}`, className: `part${marks(W.describing(world, d.name, p.name))}`, style: `padding-left:${6 + depth * 18}px`, disabled: !!busy || fixed, aria: { pressed: chosen.includes(p.name) || (fixed && ownNote().opens[d.name] === p.name) } }),
         ...rows(p.name, depth + 1)]);
       const box = el("details", { open: open.has(d.name) },
         el("summary", {}, el("span", { className: "name", textContent: d.name }), chosen.length > 0 && el("span", { className: "count", textContent: chosen.length })),
@@ -158,7 +159,23 @@ function renderLeft() {
       box.ontoggle = () => (box.open ? open.add(d.name) : open.delete(d.name));
       return box;
     }),
+    connectionsBox(),
     el("div", { className: "row", style: "margin-top:12px" }, button("New dimension", newDimension), button("Note types", editTypes)));
+}
+
+const ownNote = () => world.notes.find((n) => n.id === draft.of);
+const marks = (note) => (!note ? "" : note.sketch ? " sketch" : " noted");
+
+// The notes themselves, to put a new note in connection with one of them.
+function connectionsBox() {
+  const chosen = draft.selection[W.CONNECTIONS] || [];
+  const box = el("details", { open: open.has(W.CONNECTIONS) },
+    el("summary", {}, el("span", { className: "name", textContent: "connections" }), chosen.length > 0 && el("span", { className: "count", textContent: chosen.length })),
+    el("p", { className: "soft", textContent: "Select a note to connect the new one with it." }),
+    ...world.notes.filter((n) => n.id !== draft.of).sort((x, y) => x.title.localeCompare(y.title)).map((n) =>
+      button(n.title, () => toggle(W.CONNECTIONS, n.title), { id: `part-connections-${n.title}`, className: `part${marks(n)}`, disabled: !!busy, aria: { pressed: chosen.includes(n.title) } })));
+  box.ontoggle = () => (box.open ? open.add(W.CONNECTIONS) : open.delete(W.CONNECTIONS));
+  return box;
 }
 
 function toggle(dim, name) {
@@ -174,16 +191,18 @@ const PLACES = {
 };
 
 function renderSpot() {
-  const words = Object.values(draft.selection).flat();
+  const own = ownNote(), words = Object.values(draft.selection).flat();
   const places = placings(world, draft), opens = W.type(world, draft.type).opens, missing = undescribed(world, draft);
   fill($("spot"),
-    el("h2", {}, `${a(draft.type).replace(/^a/, "A")}${words.length ? ", at " : ""}`, ...words.flatMap((w, i) => [i ? " × " : "", el("em", { textContent: w })])),
+    own && el("p", { className: "soft", textContent: own.sketch ? "Writing out a sketch" : "Going on with a note you kept" }),
+    own && el("h2", {}, el("em", { textContent: own.title })),
+    !own && el("h2", {}, `${a(draft.type).replace(/^a/, "A")}${words.length ? ", at " : ""}`, ...words.flatMap((w, i) => [i ? " × " : "", el("em", { textContent: w })])),
     el("div", { className: "pick", role: "group", ariaLabel: "Type of note" }, ...world.types.map((t) =>
-      button(t.name, () => { draft.type = t.name; changed(); }, { id: `type-${t.name}`, disabled: !!busy, aria: { pressed: t.name === draft.type } }))),
+      button(t.name, () => { draft.type = t.name; changed(); }, { id: `type-${t.name}`, disabled: !!busy || (!!own && t.opens !== opens), aria: { pressed: t.name === draft.type } }))),
     places.length > 0 && places[0] !== "new" && el("div", { className: "pick", role: "group", ariaLabel: "Where it goes" }, ...places.map((p) =>
       button(PLACES[p](draft.selection[opens]), () => { draft.place = p; changed(); }, { id: `place-${p}`, disabled: !!busy, aria: { pressed: p === placing(world, draft) } }))),
     places[0] === "new" && el("p", { className: "soft", textContent: `It becomes a new part of ${opens}. Select something in ${opens} to place it inside or next to that.` }),
-    missing && !D.current(draft).title && el("div", { className: "hint" }, `${missing} has no note of its own yet.`, button("Describe it first", () => { draft.place = "itself"; changed(); }, { className: "text", disabled: !!busy })));
+    missing && !own && !D.current(draft).title && el("div", { className: "hint" }, `${missing} has no note of its own yet.`, button("Describe it first", () => { draft.place = "itself"; changed(); }, { className: "text", disabled: !!busy })));
 }
 
 function renderSheet() {
@@ -191,9 +210,12 @@ function renderSheet() {
   const parts = [];
   if (!begun) {
     const begin = async (text, step) => { const wish = $("instruction").value.trim(); if (await work(text, (...args) => step(...args, wish))) $("instruction").value = ""; };
+    if (v.text.length) parts.push(el("h2", { textContent: v.title }), ...v.text.map((p) => el("p", { textContent: p.map((s) => s.text).join(" ") })));
     parts.push(el("div", { className: "row" },
       button("Propose", () => begin("Writing a note…", D.propose), { className: "go", id: "propose", disabled: !!busy }),
-      button("Inquisitive", () => begin("Thinking of questions…", D.inquire), { className: "go", id: "inquire", disabled: !!busy })),
+      button("Inquisitive", () => begin("Thinking of questions…", D.inquire), { className: "go", id: "inquire", disabled: !!busy }),
+      draft.of && !v.sketch && button("Find what it introduces", keepDraft, { disabled: !!busy }),
+      draft.of && button("Leave it as it is", fresh, { className: "text", disabled: !!busy })),
     el("p", { className: "soft", textContent: "Propose writes the whole note at once. Inquisitive builds it from your answers to its questions." }));
   } else if (editing) parts.push(...editForm(v));
   else {
@@ -221,10 +243,13 @@ function renderSheet() {
 function go(step) { draft.at += step; source = ""; changed(); }
 
 function fresh() {
-  draft = D.newDraft(draft.type, draft.selection);
+  draft = D.newDraft(draft.type, structuredClone(draft.selection));
+  clearDraft();
+  changed();
+}
+function clearDraft() {
   for (const k of Object.keys(typed)) delete typed[k];
   $("instruction").value = ""; editing = false; source = ""; asked = "";
-  changed();
 }
 
 function editForm(v) {
@@ -260,12 +285,13 @@ function renderRight() {
   const card = (note, relations) => {
     const out = draft.leftOut.includes(note.id);
     return el("div", { className: `near${out && relations ? " out" : ""}` },
-      button(note.title, () => showNote(note), { className: "title" }), el("span", { className: "soft", textContent: ` ${note.type}` }),
+      button(note.title, () => showNote(note), { className: "title" }), el("span", { className: "soft", textContent: ` ${note.type}${note.sketch ? ", sketch" : ""}` }),
       relations && el("ul", {}, ...relations.map((r) => { const [dim, ...rest] = describe(r).split(": "); return el("li", {}, el("b", { textContent: `${dim}: ` }), rest.join(": ")); })),
       relations && button(out ? "Use it again" : "Leave it out", () => { draft.leftOut = out ? draft.leftOut.filter((x) => x !== note.id) : [...draft.leftOut, note.id]; changed(); }, { className: "soft", disabled: !!busy }));
   };
   const others = world.notes.filter((n) => !near.has(n.id)).sort((x, y) => x.title.localeCompare(y.title));
   fill($("right"),
+    ...overlapCards(),
     el("h2", { textContent: "Around this spot" }),
     el("p", { className: "soft", textContent: found.length ? "These notes steer the draft, each with its relation to the new note." : "No notes near here yet. The draft then starts from your selection alone." }),
     ...found.map((g) => card(g.note, g.relations)),
@@ -275,20 +301,57 @@ function renderRight() {
 
 // ---- Keeping, and kept notes ----
 
-function keepDraft() {
-  try {
-    const next = structuredClone(world);
-    const note = D.keep(next, draft);
-    world = next; save(); fresh();
-    say(`Kept. "${note.title}" is now part of the world.`);
-  } catch (e) { say(`${e.message} Use Edit to change the title.`, true); }
+// First looks for what the note introduces. If there is anything, you choose what comes along.
+async function keepDraft() {
+  try { W.checkTitle(world, D.current(draft).title, ownNote()); } catch (e) { say(`${e.message} Use Edit to change the title.`, true); return; }
+  let found = {};
+  const done = await work("Looking for who and what this note introduces…", async (...args) => { found = await D.introductions(...args); });
+  if (!done && !bad) return; // stopped
+  const choices = (items, text) => items.map((x) => {
+    const tick = el("input", { type: "checkbox", checked: true });
+    return { x, tick, row: el("label", { className: "choice" }, tick, el("span", {}, ...text(x))) };
+  });
+  const title = D.current(draft).title;
+  const introduced = choices(found.introduced || [], (x) => [el("b", { textContent: x.name }), ` ${x.type}`, el("span", { className: "soft", textContent: `${x.text}${x.places.length ? ` In ${x.places.map((p) => p.partition).join(", ")}.` : ""}` })]);
+  const known = choices(found.known || [], (x) => [`${title}, ${x.connection} `, el("b", { textContent: x.title })]);
+  const finish = () => {
+    const ticked = (list) => list.filter((c) => c.tick.checked).map((c) => c.x);
+    alter((w) => D.keep(w, draft, { introduced: ticked(introduced), known: ticked(known), overlaps: found.overlaps }), () => { $("dialog").close(); fresh(); say(`Kept. "${title}" is part of the world.`); });
+  };
+  if (done && !introduced.length && !known.length) { box(); finish(); return; }
+  box(el("h2", { textContent: `Keep "${title}"` }),
+    !done && el("p", { textContent: `${message} You can keep the note without this, and look later by drafting it further.` }),
+    introduced.length > 0 && el("h3", { textContent: "It introduces" }),
+    introduced.length > 0 && el("p", { className: "soft", textContent: "Each becomes a sketch that says only this, until you write it out." }),
+    ...introduced.map((c) => c.row),
+    known.length > 0 && el("h3", { textContent: "It is connected to" }), ...known.map((c) => c.row),
+    button("Keep the note", finish, { className: "go" }));
+}
+
+// Two notes that may be the same. You decide.
+function overlapCards() {
+  const find = (at) => world.notes.find((n) => n.id === at);
+  const cards = world.overlaps.filter((o) => !o.different).map((o) => {
+    const [one, other] = o.ids.map(find), same = (x) => o.ids.every((at) => x.ids.includes(at));
+    return el("div", { className: "near" }, button(one.title, () => showNote(one), { className: "title" }), " and ", button(other.title, () => showNote(other), { className: "title" }),
+      el("p", { className: "soft", textContent: o.why }),
+      el("div", { className: "row" },
+        W.mergeable(world, one, other) && button("Merge them", () => mergeBox(one, other), { className: "small", disabled: !!busy }),
+        button("They are different", () => alter((w) => { w.overlaps.find(same).different = true; }), { className: "small", disabled: !!busy })));
+  });
+  return cards.length ? [el("h2", { textContent: "Perhaps the same" }), ...cards, el("div", { style: "height:28px" })] : [];
+}
+
+function mergeBox(one, other) {
+  const into = (stay, go) => button(`Keep the name "${stay.title}"`, () => alter((w) => W.merge(w, w.notes.find((n) => n.id === stay.id), w.notes.find((n) => n.id === go.id)), () => showNote(stay)), { className: "go" });
+  box(el("h2", { textContent: "Merge these notes" }), el("p", { textContent: "Everything known about both comes together in one note. This can't be undone." }), into(one, other), into(other, one));
 }
 
 // Runs a change on the world. If it is not allowed, says why and changes nothing.
 function alter(change, then) {
   const next = structuredClone(world);
   try { change(next); } catch (e) { $("error").textContent = e.message; return; }
-  world = next; draft = fitting(draft); save(); changed(); then?.();
+  world = next; draft = fitting(draft) || firstDraft(); save(); changed(); then?.();
 }
 
 function box(...children) {
@@ -308,16 +371,25 @@ function showNote({ id: at }) {
   const free = world.dimensions.filter((d) => !note.opens[d.name]);
   const where = el("select", { id: "note-link", ariaLabel: "Link to" }, el("option", { value: "", textContent: "Link it to…" }), ...free.map((d) => el("optgroup", { label: d.name }, ...d.partitions.filter((p) => !note.links[d.name]?.includes(p.name)).map((p) => el("option", { value: JSON.stringify([d.name, p.name]), textContent: p.name })))));
   where.onchange = () => where.value && again((n) => W.linkNote(n, ...JSON.parse(where.value)));
+  const how = el("input", { type: "text", id: "connect-says", placeholder: "How, such as: owes money to", ariaLabel: "How they are connected" });
+  const whom = el("select", { id: "connect-to", ariaLabel: "Connect with" }, ...options(world.notes.filter((n) => n !== note).map((n) => n.title).sort()));
   const copied = el("span", { className: "soft" });
-  box(el("p", { className: "soft", textContent: `${a(note.type).replace(/^a/, "A")}${Object.entries(note.opens).map(([d, p]) => `, describing ${p} in ${d}`).join("")}` }),
+  box(el("p", { className: "soft", textContent: `${note.sketch ? "A sketch of" : ""} ${note.sketch ? a(note.type) : a(note.type).replace(/^a/, "A")}${Object.entries(note.opens).map(([d, p]) => `, describing ${p} in ${d}`).join("")}` }),
     title, body,
-    button("Save changes", () => again((n, w) => { W.checkTitle(w, title.value, n); n.title = title.value.trim(); n.body = body.value.trim(); }), { className: "go" }),
+    button(note.sketch ? "Write it out" : "Draft it further", () => { const go = () => { $("dialog").close(); draft = D.further(note); clearDraft(); say(""); $("desk").dataset.tab = "middle"; changed(); }; if (draft.versions.length > 1) confirmBox("Drop the draft you are working on?", "Drop it", go); else go(); }, { className: note.sketch ? "go" : "", disabled: !!busy }),
+    button("Save changes", () => again((n, w) => { W.retitle(w, n, title.value); n.body = body.value.trim(); }), { className: note.sketch ? "" : "go" }),
+    el("h3", { textContent: "Connected to" }),
+    el("div", { className: "row" }, ...W.dimension(world, W.CONNECTIONS).links.filter((l) => l.from === note.title || l.to === note.title).map((l) => {
+      const mine = l.from === note.title, other = world.notes.find((n) => n.title === (mine ? l.to : l.from));
+      return el("span", { className: "chip" }, button(readChain([l]), () => showNote(other)), button("×", () => alter((w) => { const n = w.notes.find((x) => x.title === l.from); n.connections = n.connections.filter((c) => c.to !== l.to || c.says !== l.says); }, () => showNote(note)), { ariaLabel: `Disconnect from ${other.title}` }));
+    })),
+    world.notes.length > 1 && el("div", { className: "line" }, how, whom, button("Connect", () => again((n, w) => W.connect(w, n, how.value, whom.value)))),
     el("h3", { textContent: "Linked to" }),
     el("div", { className: "row" }, ...Object.entries(note.links).flatMap(([d, ps]) => ps.map((p) => el("span", { className: "chip" }, `${d}: ${p}`, button("×", () => again((n) => W.unlinkNote(n, d, p)), { ariaLabel: `Unlink ${p}` }))))),
     where,
     el("details", {}, el("summary", { textContent: `The file, ${fileName(note)}` }), el("pre", { textContent: file }),
       el("div", { className: "row" }, button("Copy", () => navigator.clipboard.writeText(file).then(() => { copied.textContent = "Copied."; }, () => { copied.textContent = "Copying is blocked here. Select the text instead."; })), copied)),
-    button("Delete this note", () => confirmBox(`Delete "${note.title}"?`, "Delete it", () => alter((w) => { w.notes = w.notes.filter((n) => n.id !== at); })), { className: "text" }));
+    button("Delete this note", () => confirmBox(`Delete "${note.title}"?`, "Delete it", () => alter((w) => W.removeNote(w, w.notes.find((n) => n.id === at)))), { className: "text" }));
 }
 
 // ---- Dimensions and types ----

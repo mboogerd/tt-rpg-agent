@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Terra Incognita</title>
-<meta name="claude:search" content="A world-building tool. You pick a spot in an imaginary world across dimensions such as space, time, culture and tone, choose a type of note, and Claude drafts one from the notes around that spot, at once or by asking questions. A blue panel of dimensions sits beside a white writing page and a list of related notes. Also: worldbuilding wiki, setting designer, lore generator, campaign notes.">
+<meta name="claude:search" content="A world-building tool. You pick a spot in an imaginary world across dimensions such as space, time, culture and tone, choose a type of note, and Claude drafts one from the notes around that spot, at once or by asking questions. A blue panel of dimensions sits beside a white writing page and a list of related notes. What a note mentions becomes a sketch to write out later. Also: worldbuilding wiki, setting designer, lore generator, campaign notes.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
 <style>
@@ -53,6 +53,7 @@ ul{list-style:none;margin:0;padding:0}
 .part:hover{background:#ffffff1f}
 .part::before{content:"";flex:none;width:13px;height:13px;border:1.5px solid #fff;border-radius:50%}
 .part.noted::before{background:#ffffff80}
+.part.sketch{font-style:italic;color:#ffffffc4!important}.part.sketch::before{border-style:dashed}
 .part[aria-pressed=true]{background:#fff;color:#123f6b!important}
 .part[aria-pressed=true]::before{background:var(--button);border-color:var(--button)}
 #left .text{font-size:15px;min-height:36px;padding-block:2px}
@@ -78,7 +79,9 @@ ul{list-style:none;margin:0;padding:0}
 .free{display:flex;gap:8px}.free input{flex:1}
 #steer{display:grid;gap:8px;padding:16px 0;border-top:1px solid var(--line)}
 .chip{display:inline-flex;align-items:center;gap:4px;background:var(--side);padding:2px 4px 2px 12px;border-radius:3px;font-size:15px;overflow-wrap:anywhere}
-.chip button{border:0;min-height:32px;padding:0 9px}
+.chip button{border:0;min-height:32px;padding:0 9px;text-align:left}
+.choice{font-weight:400;display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;border-top:1px solid var(--line);padding:10px 0;cursor:pointer}
+.choice input{width:20px;height:20px;margin:3px 0;accent-color:var(--button)}.choice .soft{display:block}
 #status{min-height:26px;color:var(--blue)}#status.bad{color:var(--red)}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;background:var(--side);padding:14px;margin:0}
 
@@ -86,7 +89,8 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monos
 #right h2{font-size:18px;margin-bottom:4px}
 .near{border-top:1px solid var(--line);padding:10px 0;margin-top:10px}
 .near.out{opacity:.5}
-.near button{border:0;padding:0;min-height:32px;text-align:left}
+.near button.small{border:1.5px solid var(--line);padding:4px 10px;font-size:14px}
+.near button:not(.small){border:0;padding:0;min-height:32px;text-align:left}
 .near .title{font-family:"Young Serif",serif;font-size:17px}
 .near li{font-size:14px;line-height:1.4;color:var(--soft);overflow-wrap:anywhere;padding:2px 0}
 .near li b{color:var(--ink);font-weight:600}

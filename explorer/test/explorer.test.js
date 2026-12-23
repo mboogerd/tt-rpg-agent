@@ -51,7 +51,7 @@ test("notes are gathered when they are near in any dimension, and tell all their
 });
 
 test("a note survives the trip to a file and back", () => {
-  const note = { id: "x", title: 'The "salt": seller', type: "person", opens: {}, links: { space: ["Vessen", "A, B [c]"], "who owes: whom": ["Jan"] }, seededBy: ["Vessen", 'Say "hi", you'], ignored: ["What: now?", "Why"], body: "One.\n\n---\n# Two" };
+  const note = { id: "x", title: 'The "salt": seller', type: "person", sketch: true, opens: {}, connections: [{ to: "Jan: the, elder", says: "owes: money to" }, { to: "Vessen", says: "lives in" }], links: { space: ["Vessen", "A, B [c]"], "who owes: whom": ["Jan"] }, seededBy: ["Vessen", 'Say "hi", you'], ignored: ["What: now?", "Why"], body: "One.\n\n---\n# Two" };
   assert.deepEqual(fromFile("x", toFile(note)), note);
   for (const n of w.notes) assert.deepEqual(fromFile(n.id, toFile(n)), n);
 });
@@ -196,4 +196,92 @@ test("a question is not asked twice, and open questions get options that fit", a
   assert.equal(seen.filter((x) => x === "Sent back").length, 2);
   assert.deepEqual(D.current(draft).questions.map((x) => [x.question, x.options[0]]),
     [["Who depends on them?", "A ghost"], [ruin, "Gold"], ["What does this person fear most in the Ruin?", "x"]]);
+});
+
+// ---- Sketches and connections ----
+
+const keptSeller = async () => {
+  const world = exampleWorld(), draft = D.newDraft("person", { space: ["Vessen"] });
+  D.change(draft, { title: "Mother Brine", text: text("you") });
+  const master = { name: "The harbour master of the famine", type: "person", text: "Sells her the salt.", connection: "sells salt to", places: [{ dimension: "space", partition: "Vessen" }, { dimension: "space", partition: "Nowhere" }] };
+  fakeClaude([
+    { introduced: [{ ...master, name: "tidefolk" }], known: [], overlaps: [] },
+    { introduced: [master, { name: "The hidden store", type: "location", text: "It was full.", connection: "supplies", places: [{ dimension: "space", partition: "Salt market" }] }],
+      known: [{ title: "Salt Famine", connection: "profits from" }, { title: "Unknown", connection: "x" }], overlaps: [{ one: "Tidefolk", other: "Hill clans", why: "Both bury." }, { one: "Vessen", other: "Vessen", why: "" }] },
+  ]);
+  const seen = [];
+  const found = await D.introductions(asker(null, (what) => seen.push(what)), world, draft);
+  assert.ok(seen.includes("Sent back"), "a known name goes back");
+  D.keep(world, draft, found);
+  return world;
+};
+const byTitle = (world, title) => world.notes.find((n) => n.title === title);
+
+test("what a note introduces becomes a sketch of the right type, in its place, connected to the note", async () => {
+  const world = await keptSeller();
+  const master = byTitle(world, "The harbour master of the famine"), hidden = byTitle(world, "The hidden store");
+  assert.deepEqual([master.sketch, master.links, master.connections], [true, { space: ["Vessen"] }, [{ says: "sells salt to", to: "Mother Brine" }]]);
+  assert.deepEqual(hidden.opens, { space: "The hidden store" });
+  assert.equal(W.partition(W.dimension(world, "space"), "The hidden store").in, "Salt market");
+  assert.deepEqual(byTitle(world, "Mother Brine").connections, [{ says: "profits from", to: "Salt Famine" }]);
+  assert.equal(world.overlaps.length, 1);
+  for (const n of world.notes) assert.deepEqual(fromFile(n.id, toFile(n)), n);
+});
+
+test("connected notes are gathered with the chain between them", async () => {
+  const world = await keptSeller();
+  const found = near(D.newDraft("quest", { connections: ["The harbour master of the famine"] }), world);
+  assert.deepEqual(found["The harbour master of the famine"], ["connections: apart (the new quest, connected to The harbour master of the famine)"]);
+  assert.deepEqual(found["Mother Brine"], ["connections: apart (the new quest, connected to The harbour master of the famine, sells salt to Mother Brine)"]);
+  const draft = D.newDraft("quest", { connections: ["Mother Brine"] });
+  D.change(draft, { title: "Find the salt", text: text() });
+  assert.deepEqual(D.keep(world, draft).connections, [{ says: "connected to", to: "Mother Brine" }]);
+});
+
+test("a sketch is written out in place, and its new name goes everywhere", async () => {
+  const world = await keptSeller();
+  const draft = D.further(byTitle(world, "The hidden store"));
+  assert.match(P.propose(world, draft, gather(world, draft), D.current(draft)).prompt, /only a sketch/);
+  const found = near(draft, world);
+  assert.ok(!found["The hidden store"]);
+  assert.deepEqual(found["Mother Brine"].at(-1), "connections: apart (The hidden store, supplies Mother Brine)");
+  const count = world.notes.length;
+  await D.propose(async () => ({ title: "Saint's Cellar", paragraphs: text() }), world, draft);
+  const note = D.keep(world, draft);
+  assert.deepEqual([world.notes.length, note.sketch, note.opens.space], [count, false, "Saint's Cellar"]);
+  assert.equal(W.partition(W.dimension(world, "space"), "Saint's Cellar").in, "Salt market");
+  assert.deepEqual(note.connections, [{ says: "supplies", to: "Mother Brine" }]);
+});
+
+test("merging brings everything together and leaves nothing behind", async () => {
+  const world = await keptSeller(), d = () => W.dimension(world, "space");
+  W.addPartition(d(), "Back room", "The hidden store");
+  W.linkNote(byTitle(world, "Tidefolk"), "space", "The hidden store");
+  W.connect(world, byTitle(world, "Tidefolk"), "guard", "The hidden store");
+  assert.throws(() => W.merge(world, byTitle(world, "Mother Brine"), byTitle(world, "The hidden store")), /different kinds/);
+  W.merge(world, byTitle(world, "Harbour quarter"), byTitle(world, "The hidden store"));
+  assert.equal(W.partition(d(), "Back room").in, "Harbour quarter");
+  assert.equal(W.partition(d(), "The hidden store"), undefined);
+  assert.deepEqual(byTitle(world, "Tidefolk").links.space, ["Harbour quarter"]);
+  assert.equal(byTitle(world, "Tidefolk").connections[0].to, "Harbour quarter");
+  assert.match(byTitle(world, "Harbour quarter").body, /It was full/);
+  assert.doesNotMatch(JSON.stringify(world.notes.map((n) => [n.links, n.opens, n.connections]).concat(d())), /hidden store/);
+});
+
+test("deleting a sketch takes its unused partition along", async () => {
+  const world = await keptSeller();
+  W.removeNote(world, byTitle(world, "The hidden store"));
+  assert.equal(W.partition(W.dimension(world, "space"), "The hidden store"), undefined);
+  W.removeNote(world, byTitle(world, "Hill clans"));
+  assert.ok(W.partition(W.dimension(world, "culture"), "Hill clans"));
+  assert.equal(world.overlaps.length, 0);
+  assert.throws(() => W.addDimension(world, "Connections"), /already/);
+});
+
+test("the question about introductions is well formed", async () => {
+  const world = await keptSeller(), draft = D.further(byTitle(world, "Mother Brine"));
+  const p = P.introductions(world, draft, D.current(draft));
+  assert.doesNotMatch(p.prompt, /undefined|\[object/);
+  assert.ok(JSON.stringify(p.form).length < 4000);
+  if (process.env.SHOW) console.log(p.prompt, "\n=====\n", P.propose(world, D.further(byTitle(world, "The hidden store")), gather(world, D.further(byTitle(world, "The hidden store"))), D.current(D.further(byTitle(world, "The hidden store")))).prompt);
 });

@@ -40,7 +40,7 @@ function worlds(files) {
       const w = await files.get(id);
       if (!w) return null;
       const notes = (await files.list(`${id}/notes`)).map((n) => fromFile(n.id, n.file));
-      return { title: w.title, dimensions: w.dimensions, types: w.types, notes };
+      return { title: w.title, dimensions: w.dimensions, types: w.types, overlaps: w.overlaps || [], notes };
     },
     // Writes only the notes that differ from what was last saved.
     async save(id, world, saved = new Map()) {

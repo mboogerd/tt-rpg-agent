@@ -1,5 +1,5 @@
 // How a kept note relates to the spot a new note will take, and which notes are gathered for it.
-import { containers, dimension, partition, positions, addPartition, link, type } from "./world.js";
+import { CONNECTIONS, containers, dimension, partition, positions, addPartition, link, type } from "./world.js";
 
 const STEPS = 2;  // notes further away than this are not gathered
 const MOST = 30;  // more notes than this do not help, and make the question to Claude slow
@@ -58,7 +58,7 @@ export function describe(r) {
 // The ways a note of this type can take its place in the dimension that it opens a partition in.
 export function placings(w, draft) {
   const opens = type(w, draft.type)?.opens;
-  if (!opens) return [];
+  if (!opens || draft.of) return [];
   const chosen = draft.selection[opens] || [];
   if (!chosen.length) return ["new"];
   if (chosen.length > 1) return ["beside"];
@@ -74,13 +74,24 @@ export function undescribed(w, draft) {
   return around && !w.notes.some((n) => n.opens[opens] === around) ? around : null;
 }
 
-// The dimensions of the selection, each with the partitions the new note sits in.
-// A note that opens a partition sits in that new partition, so it is added here, on a copy.
+// The dimensions of the selection, each with the partitions the note sits in.
+// A new note that opens a partition sits in that new partition, so it is added here, on a copy.
+// The same goes for the connections with other notes. A note that is drafted further already has its places.
 export function spot(w, draft, name = `the new ${draft.type}`) {
   const opens = type(w, draft.type)?.opens;
   const place = placing(w, draft);
-  const parts = Object.entries(draft.selection).filter(([, chosen]) => chosen.length)
+  const own = w.notes.find((n) => n.id === draft.of);
+  const parts = Object.entries(draft.selection).filter(([dim, chosen]) => chosen.length && dim !== CONNECTIONS && !own?.opens[dim])
     .map(([dim, chosen]) => ({ dimension: structuredClone(dimension(w, dim)), at: chosen }));
+
+  const others = draft.selection[CONNECTIONS] || [];
+  if (own || others.length) {
+    const d = dimension(w, CONNECTIONS), at = own ? own.title : name;
+    if (!own) addPartition(d, at);
+    for (const o of others) link(d, at, "connected to", o);
+    parts.push({ dimension: d, at: [at] });
+  }
+  if (own) return [...Object.entries(own.opens).map(([dim, p]) => ({ dimension: dimension(w, dim), at: [p] })), ...parts];
   if (!opens || place === "itself") return parts;
 
   const chosen = draft.selection[opens] || [];
@@ -104,12 +115,12 @@ function close(d, r) {
 // Every kept note that is near the spot in at least one dimension, with all its relations to the spot.
 export function gather(w, draft) {
   const parts = spot(w, draft);
-  return w.notes
+  return w.notes.filter((note) => note.id !== draft.of)
     .map((note) => {
       const relations = parts.flatMap(({ dimension: d, at }) => positions(note, d.name).flatMap((from) => at.map((to) => {
         const r = { dimension: d.name, from, to, ...relation(d, from, to) };
         return { ...r, close: close(d, r) };
-      })));
+      }))).filter((r) => r.dimension !== CONNECTIONS || r.close); // that two notes are not connected says nothing
       return { note, relations, near: relations.filter((r) => r.close).length };
     })
     .filter((g) => g.near)

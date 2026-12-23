@@ -1,17 +1,26 @@
 // Drafting a note. This is the pipeline: gather the notes around the spot, ask Claude, add a version.
 //
-//   draft    { type, selection, place, leftOut, versions, at }
+//   draft    { type, selection, place, leftOut, of, versions, at }
+//              of: the id of the note that is drafted further, or null for a new note
 //   version  { title, text, questions, answers, ignored, instructions }
 //              text: paragraphs, each a list of { text, from }
 //              from: the title of a gathered note, "you" or "invented"
 import * as P from "./prompts.js";
 import { gather, placing, spot } from "./relations.js";
-import { addNote, addPartition, checkTitle, dimension, link, type } from "./world.js";
+import { CONNECTIONS, addNote, addPartition, checkTitle, connect, connected, describing, dimension, link, partition, retitle, type } from "./world.js";
 
 const OPEN = 3; // questions that are always open
 
 const blank = { title: "", text: [], questions: [], answers: [], ignored: [], instructions: [] };
-export const newDraft = (type, selection) => ({ type, selection, place: "inside", leftOut: [], versions: [blank], at: 0 });
+export const newDraft = (type, selection) => ({ type, selection, place: "inside", leftOut: [], of: null, versions: [blank], at: 0 });
+
+// Takes up a note again, most often a sketch, to write it out.
+export function further(note) {
+  const from = note.sketch ? note.seededBy[0] || "you" : "you";
+  const text = note.body.split(/\n\s*\n/).filter(Boolean).map((p) => p.split(/(?<=[.!?]) /).map((s) => ({ text: s, from })));
+  return { ...newDraft(note.type, structuredClone(note.links)), of: note.id, versions: [{ ...blank, title: note.title, text, ignored: note.ignored, sketch: note.sketch }] };
+}
+
 export const current = (draft) => draft.versions[draft.at];
 
 // Every change makes a new version, so that you can always go back.
@@ -28,7 +37,7 @@ export const gathered = (w, draft) => gather(w, draft).filter((g) => !draft.left
 export async function propose(ask, w, draft, instruction) {
   const v = instructed(current(draft), instruction);
   const form = await ask(P.propose(w, draft, gathered(w, draft), v), checkNote);
-  change(draft, { ...v, ...note(form), questions: [] });
+  change(draft, { ...v, ...note(form), questions: [], sketch: false });
 }
 
 // Opens the first questions.
@@ -69,6 +78,39 @@ async function moreQuestions(ask, w, draft, v) {
   const missing = OPEN - v.questions.length;
   const form = await ask(P.questions(w, draft, gathered(w, draft), v, missing), (f) => checkQuestions(f, v, missing));
   return newQuestions(form, v).slice(0, missing);
+}
+
+// ---- What a note introduces ----
+
+// Finds who and what the draft mentions: new things, which become sketches, and notes that exist already.
+// While it reads all titles anyway, it also points out notes that may be about the same thing.
+export async function introductions(ask, w, draft) {
+  const v = current(draft);
+  const form = await ask(P.introductions(w, draft, v), (f) => list(f.introduced).filter((x) => taken(w, x?.name) || x?.name === v.title)
+    .map((x) => `there is already a note called "${x.name}", so it belongs under "known" or nowhere`));
+  const find = (title) => w.notes.find((n) => n.title === title && n.id !== draft.of);
+  return {
+    introduced: list(form.introduced).filter((x) => filled(x?.name) && filled(x.text) && filled(x.connection) && type(w, x.type))
+      .map((x) => ({ ...x, places: list(x.places).filter((p) => p?.dimension !== CONNECTIONS && dimension(w, p?.dimension) && partition(dimension(w, p.dimension), p.partition)) })),
+    known: list(form.known).filter((x) => find(x?.title) && filled(x.connection)),
+    overlaps: list(form.overlaps).map((o) => ({ ids: [find(o?.one)?.id, find(o?.other)?.id], why: o?.why || "" }))
+      .filter(({ ids }) => ids[0] && ids[1] && ids[0] !== ids[1] && !w.overlaps.some((o) => ids.every((id) => o.ids.includes(id)))),
+  };
+}
+const taken = (w, name) => w.notes.some((n) => n.title.toLowerCase() === String(name).trim().toLowerCase());
+
+// A sketch says only what the note that introduced it said. It is not detailed any further, so it introduces nothing itself.
+function sketch(w, note, { name, type: kind, text, connection, places }) {
+  const opens = type(w, kind).opens, title = name.trim();
+  const links = {}, described = {};
+  for (const p of places) (links[p.dimension] ||= []).push(p.partition);
+  if (opens) {
+    const d = dimension(w, opens), around = links[opens]?.[0] || null;
+    delete links[opens];
+    if (!partition(d, title)) addPartition(d, title, around);
+    if (!describing(w, opens, title)) described[opens] = title;
+  }
+  addNote(w, { title, type: kind, sketch: true, opens: described, links, connections: [{ says: connection.trim(), to: note.title }], seededBy: [note.title], body: text });
 }
 
 // ---- Checking what Claude filled in ----
@@ -134,28 +176,42 @@ export function edit(draft, title, words) {
   change(draft, { title, text });
 }
 
-// Makes the draft part of the world: its partition, if it opens one, and the note itself.
-export function keep(w, draft) {
-  const v = current(draft);
-  const title = v.title.trim();
+// Makes the draft part of the world, together with what it introduces and what it is connected to.
+export function keep(w, draft, { introduced = [], known = [], overlaps = [] } = {}) {
+  const own = w.notes.find((n) => n.id === draft.of);
+  const seeds = gathered(w, draft).map((g) => g.note.title);
+  const note = own ? update(w, draft, own, seeds) : add(w, draft, seeds);
+  for (const x of introduced) sketch(w, note, x);
+  for (const x of known) connect(w, note, x.connection, x.title);
+  for (const title of draft.selection[CONNECTIONS] || []) if (!connected(note, w.notes.find((n) => n.title === title))) connect(w, note, "connected to", title);
+  w.overlaps.push(...overlaps.map((o) => ({ ...o, different: false })));
+  return note;
+}
+
+const linksOf = (draft, opens) => Object.fromEntries(Object.entries(structuredClone(draft.selection)).filter(([d, chosen]) => chosen.length && d !== opens && d !== CONNECTIONS));
+
+// A new note also adds its partition, if its type opens one.
+function add(w, draft, seededBy) {
+  const v = current(draft), title = v.title.trim(), opens = type(w, draft.type).opens;
   checkTitle(w, title);
-  const opens = type(w, draft.type).opens;
-  const links = structuredClone(draft.selection);
-  for (const d of Object.keys(links)) if (!links[d].length) delete links[d];
   const described = {};
-  if (opens) {
-    if (placing(w, draft) === "itself") described[opens] = draft.selection[opens][0];
-    else {
-      const d = dimension(w, opens);
-      const planned = spot(w, draft, title).find((p) => p.opens).dimension;
-      addPartition(d, title, planned.partitions.at(-1).in);
-      for (const l of planned.links.slice(d.links.length)) link(d, l.from, l.says, l.to);
-      described[opens] = title;
-    }
-    delete links[opens];
+  if (opens && placing(w, draft) === "itself") described[opens] = draft.selection[opens][0];
+  else if (opens) {
+    const d = dimension(w, opens);
+    const planned = spot(w, draft, title).find((p) => p.opens).dimension;
+    addPartition(d, title, planned.partitions.at(-1).in);
+    for (const l of planned.links.slice(d.links.length)) link(d, l.from, l.says, l.to);
+    described[opens] = title;
   }
-  return addNote(w, {
-    title, type: draft.type, opens: described, links, ignored: v.ignored,
-    seededBy: gathered(w, draft).map((g) => g.note.title), body: plainText(v.text),
+  return addNote(w, { title, type: draft.type, opens: described, links: linksOf(draft, opens), ignored: v.ignored, seededBy, body: plainText(v.text) });
+}
+
+function update(w, draft, note, seededBy) {
+  const v = current(draft), body = plainText(v.text);
+  retitle(w, note, v.title);
+  const changed = body !== plainText(further(note).versions[0].text);
+  return Object.assign(note, {
+    type: draft.type, body, ignored: v.ignored, links: linksOf(draft, type(w, draft.type).opens),
+    sketch: note.sketch && !changed, seededBy: changed ? [...new Set([...note.seededBy, ...seededBy])] : note.seededBy,
   });
 }

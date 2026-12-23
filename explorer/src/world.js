@@ -3,9 +3,15 @@
 // Partitions, dimensions and types are referred to by name, so that a note reads well as a file.
 //   dimension  { name, partitions: [{ name, in }], links: [{ from, says, to }] }
 //   type       { name, settles, opens }                opens: the dimension it adds a partition to, or null
-//   note       { id, title, type, opens, links, seededBy, ignored, body }
+//   note       { id, title, type, sketch, opens, links, connections, seededBy, ignored, body }
+//                sketch: another note introduced it, and nobody has written it out yet
 //                opens: { dimension: partition }        the partition this note describes
 //                links: { dimension: [partitions] }     where else it belongs
+//                connections: [{ says, to }]            how it is tied to other notes, by title
+//
+// One dimension is built in: connections. Its partitions are the notes, and its links are their connections.
+//   overlap    { ids, why, different }                  two notes that may be the same; different: you said they aren't
+export const CONNECTIONS = "connections";
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
 const chain = (names, says) => names.slice(1).map((to, i) => ({ from: names[i], says, to }));
@@ -40,12 +46,17 @@ export function newWorld(title) {
       { name: "race", opens: "race", settles: "what sets their bodies and lives apart, where they come from, how others see them" },
     ],
     notes: [],
+    overlaps: [],
   };
 }
 
 // ---- Looking things up ----
 
-export const dimension = (w, name) => w.dimensions.find((d) => d.name === name);
+export const dimension = (w, name) => (name === CONNECTIONS ? connections(w) : w.dimensions.find((d) => d.name === name));
+const connections = (w) => ({
+  name: CONNECTIONS, partitions: w.notes.map((n) => ({ name: n.title, in: null })),
+  links: w.notes.flatMap((n) => n.connections.map((c) => ({ from: n.title, says: c.says, to: c.to }))),
+});
 export const type = (w, name) => w.types.find((t) => t.name === name);
 export const partition = (d, name) => d.partitions.find((p) => p.name === name);
 export const inside = (d, name) => d.partitions.filter((p) => p.in === name);
@@ -58,7 +69,7 @@ export function containers(d, name) {
 }
 
 // Where a note sits in a dimension: the partition it describes, or else the ones it is linked to.
-export const positions = (note, dim) => (note.opens[dim] ? [note.opens[dim]] : note.links[dim] || []);
+export const positions = (note, dim) => (dim === CONNECTIONS ? [note.title] : note.opens[dim] ? [note.opens[dim]] : note.links[dim] || []);
 
 // ---- Changing dimensions and types ----
 
@@ -70,7 +81,7 @@ function freshName(list, name, what) {
 }
 
 export function addDimension(w, name, partitions = []) {
-  const d = { name: freshName(w.dimensions, name, "dimension"), partitions: [], links: [] };
+  const d = { name: freshName([...w.dimensions, { name: CONNECTIONS }], name, "dimension"), partitions: [], links: [] };
   for (const p of partitions) addPartition(d, p);
   w.dimensions.push(d);
   return d;
@@ -84,7 +95,7 @@ export function removeDimension(w, name) {
 
 export function renameDimension(w, old, name) {
   const d = dimension(w, old);
-  name = freshName(w.dimensions.filter((x) => x !== d), name, "dimension");
+  name = freshName([...w.dimensions.filter((x) => x !== d), { name: CONNECTIONS }], name, "dimension");
   d.name = name;
   for (const t of w.types) if (t.opens === old) t.opens = name;
   for (const n of w.notes) for (const part of [n.opens, n.links]) if (name !== old && part[old]) { part[name] = part[old]; delete part[old]; }
@@ -138,10 +149,10 @@ export function removeType(w, name) {
 
 // ---- Changing notes ----
 
-export function addNote(w, { title, type, opens = {}, links = {}, seededBy = [], ignored = [], body }) {
+export function addNote(w, { title, type, sketch = false, opens = {}, links = {}, connections = [], seededBy = [], ignored = [], body }) {
   checkTitle(w, title);
   const id = `n${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const note = { id, title: title.trim(), type, opens, links, seededBy, ignored, body: body.trim() };
+  const note = { id, title: title.trim(), type, sketch, opens, links, connections, seededBy, ignored, body: body.trim() };
   w.notes.push(note);
   return note;
 }
@@ -160,4 +171,70 @@ export function unlinkNote(note, dim, name) {
   if (!note.links[dim]) return;
   note.links[dim] = note.links[dim].filter((p) => p !== name);
   if (!note.links[dim].length) delete note.links[dim];
+}
+
+// A new title also goes to the partition that the note opened, and to every note that refers to it.
+export function retitle(w, note, title) {
+  title = String(title || "").trim();
+  checkTitle(w, title, note);
+  const old = note.title;
+  if (title === old) return;
+  for (const [dim, p] of Object.entries(note.opens)) if (p === old) renamePartition(w, dimension(w, dim), old, title);
+  note.title = title;
+  for (const n of w.notes) {
+    for (const c of n.connections) if (c.to === old) c.to = title;
+    n.seededBy = n.seededBy.map((t) => (t === old ? title : t));
+  }
+}
+
+export function connect(w, note, says, to) {
+  says = String(says || "").trim();
+  if (!says) throw new Error("Say in a few words how the two are connected.");
+  if (to === note.title || !w.notes.some((n) => n.title === to)) throw new Error("Choose another note.");
+  if (!note.connections.some((c) => c.to === to && same(c.says, says))) note.connections.push({ says, to });
+}
+
+export const connected = (a, b) => a.connections.some((c) => c.to === b.title) || b.connections.some((c) => c.to === a.title);
+
+// A partition that only existed because of a sketch goes with it, unless it is used by now.
+export function removeNote(w, note) {
+  w.notes = w.notes.filter((n) => n !== note);
+  for (const n of w.notes) n.connections = n.connections.filter((c) => c.to !== note.title);
+  w.overlaps = w.overlaps.filter((o) => !o.ids.includes(note.id));
+  if (!note.sketch) return;
+  for (const [dim, p] of Object.entries(note.opens)) {
+    const d = dimension(w, dim);
+    if (p === note.title && !inside(d, p).length && !w.notes.some((n) => n.links[dim]?.includes(p))) removePartition(w, d, p);
+  }
+}
+
+// Only notes that take the same kind of place can be one and the same.
+export const mergeable = (w, a, b) => a !== b && type(w, a.type)?.opens === type(w, b.type)?.opens;
+
+// Everything that is known about the second note goes to the first.
+export function merge(w, note, other) {
+  if (!mergeable(w, note, other)) throw new Error(`"${note.title}" and "${other.title}" are different kinds of things.`);
+  for (const [dim, gone] of Object.entries(other.opens)) {
+    if (note.opens[dim] && note.opens[dim] !== gone) mergePartition(w, dimension(w, dim), note.opens[dim], gone);
+    else note.opens[dim] = gone;
+    delete other.opens[dim];
+  }
+  for (const [dim, places] of Object.entries(other.links)) for (const p of places) if (note.opens[dim] !== p) linkNote(note, dim, p);
+  for (const n of w.notes) for (const c of n.connections) if (c.to === other.title) c.to = note.title;
+  for (const c of [...note.connections.splice(0), ...other.connections]) if (c.to !== note.title) connect(w, note, c.says, c.to);
+  for (const n of w.notes) if (n !== note && n !== other) for (const c of n.connections.splice(0)) connect(w, n, c.says, c.to);
+  note.body = [note.body, other.body].filter(Boolean).join("\n\n");
+  note.sketch &&= other.sketch;
+  note.seededBy = [...new Set([...note.seededBy, ...other.seededBy])].filter((t) => t !== note.title && t !== other.title);
+  note.ignored = [...new Set([...note.ignored, ...other.ignored])];
+  removeNote(w, other);
+}
+
+function mergePartition(w, d, name, gone) {
+  if (containers(d, name).includes(gone)) movePartition(d, name, partition(d, gone).in);
+  for (const p of inside(d, gone)) p.in = name;
+  for (const l of d.links) { if (l.from === gone) l.from = name; if (l.to === gone) l.to = name; }
+  d.links = d.links.filter((l) => l.from !== l.to);
+  for (const n of w.notes) if (n.links[d.name]?.includes(gone)) { unlinkNote(n, d.name, gone); if (n.opens[d.name] !== name) linkNote(n, d.name, name); }
+  d.partitions = d.partitions.filter((p) => p.name !== gone);
 }

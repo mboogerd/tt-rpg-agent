@@ -10,7 +10,7 @@ Start with `src/drafting.js`. It is the pipeline: gather the notes around the sp
 
 | File in `src/` | What it holds |
 |---|---|
-| `drafting.js` | Propose, inquisitive, instruct, edit and keep |
+| `drafting.js` | Propose, inquisitive, instruct, edit and keep, and what a kept note introduces |
 | `relations.js` | How a note relates to the spot of a draft, and which notes are gathered |
 | `prompts.js` | What Claude is told |
 | `world.js` | Dimensions, partitions, links, types and notes, and what may change |
@@ -36,4 +36,7 @@ Claude answers by filling in a form, offered as a tool (`src/claude.js`), so the
 - At most 30 notes are gathered, those that are near in most dimensions first.
 - Partition names are unique within a dimension, and note titles within a world, so that files can refer to them by name.
 - Going back to an earlier version also brings back its questions, answers and instructions.
+- Keeping a note first asks Claude what it introduces, at most five things. If that fails, the note can be kept without it.
+- That same question looks for notes that may be the same. Merging puts both texts in one note, and only works for notes that take the same kind of place.
+- Deleting a sketch also deletes the partition it brought along, unless something else uses it by now.
 - The draft is remembered in the browser. Only kept notes are saved with the world.
