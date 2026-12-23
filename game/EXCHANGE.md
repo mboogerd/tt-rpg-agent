@@ -14,7 +14,7 @@ The player says something, the world responds, and the player hears what happene
 | **8. Tell** | Narrator | Tells the player what happened, and adds nothing that matters. | Only what the player's character can perceive or knows |
 | **9. Remember** | Record keeper | Records what the telling added, while the player reads. Every five exchanges the story keeper also updates the summary, promises and plans. | The text just told, and what is known. The story keeper sees the whole truth |
 
-Steps 1 and 8 always ask Claude, and steps 4 and 7 only when needed. So the player waits for two to four answers.
+Steps 1 and 8 always ask Claude, and steps 4 and 7 only when needed. So the player usually waits for two to four answers. A form that cannot be carried out goes back once, which adds one.
 
 ## What always holds
 
@@ -22,11 +22,11 @@ Steps 1 and 8 always ask Claude, and steps 4 and 7 only when needed. So the play
 - **An agent cannot give away what it was not shown.** That is how secrets stay secret.
 - **Only a character's own agent decides what that character says.**
 - **What happens is settled before it is told.** The narrator cannot change it.
-- **Every step leaves its form behind,** so "Look behind the screen" can show how the result came about.
+- **The forms and the dice are kept,** so "Look behind the screen" can show how the result came about. Steps 5, 6 and 9 do not show up there yet.
 
 ## When it goes differently
 
-- **The player asks about the game, or the referee needs to ask something:** the referee answers directly, and steps 2 to 9 are skipped.
+- **The player asks about the game, or the referee needs to ask something:** the referee answers directly, and steps 2 to 9 are skipped. The referee can correct a mistake in the world this way.
 - **The character knows it cannot be done:** the narrator says so. Nothing changes and nobody responds.
 - **Someone attacks the player's character:** the telling stops just before the blow. The player's next words are the response, and always need a roll.
 - **The player's character falls to zero health:** the death rule that the player chose applies, just before step 8.
