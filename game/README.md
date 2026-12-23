@@ -16,16 +16,9 @@ The engine only needs two functions from outside, `agents.json(role, prompt)` an
 
 ## One exchange
 
-| Step | Who | What it sees |
-|---|---|---|
-| Understand, find who answers, settle | Referee | Everything |
-| Check the form, roll, apply effects | Code | Everything |
-| Fill in a place on arrival | Inventor | Everything except the player's words |
-| Act, at most one character per exchange: who noticed something, or who has been quiet for too long. Also from just out of sight, such as behind a door | That character | Only their own knowledge, intentions and what they perceive |
-| Move the plans of others as time passes | Code | |
-| Tell | Narrator | Only what can be perceived. No secrets, motives, beliefs or hidden rolls |
-| Record facts, claims, knowledge and promises | Record keeper | The text just told, while the player reads |
-| Every five exchanges: summary, promises, plans, laws | Story keeper | Everything |
+[EXCHANGE.md](EXCHANGE.md) describes the steps, who does them and what they get to see. What follows are details of this version.
+
+At most one character acts per exchange: someone who noticed something, or who has been quiet for too long. They can also be just out of sight, such as behind a door.
 
 Only a character's own agent chooses their words: a ruling in which the referee speaks for someone goes back once. A group that acts together, such as the guests of an inn, is one character.
 
