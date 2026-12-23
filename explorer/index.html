@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Terra Incognita</title>
+<meta name="claude:search" content="A world-building tool. You pick a spot in an imaginary world across dimensions such as space, time, culture and tone, choose a type of note, and Claude drafts one from the notes around that spot, at once or by asking questions. A blue panel of dimensions sits beside a white writing page and a list of related notes. Also: worldbuilding wiki, setting designer, lore generator, campaign notes.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap">
+<style>
+:root{color-scheme:light dark;--page:light-dark(#fff,#10151c);--ink:light-dark(#17202b,#e9edf2);--soft:light-dark(#5a6675,#9aa7b6);--line:light-dark(#d5dbe3,#2b3542);--side:light-dark(#f3f6fa,#151c25);
+--map:light-dark(#1f6fb5,#123f6b);--blue:light-dark(#1a5c98,#8cc1f0);--red:light-dark(#c8321f,#ff8a73);--button:light-dark(#c8321f,#b83a28);--gold:light-dark(#b98500,#e0b341)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--page);color:var(--ink);font:17px/1.55 "Source Serif 4",Georgia,serif;overflow-x:clip}
+h1,h2,h3{font-family:"Young Serif",Georgia,serif;font-weight:400;line-height:1.15;margin:0;text-wrap:balance}
+p{margin:0}
+button,input,textarea,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:8px 16px;border:1.5px solid currentColor;border-radius:3px;background:none;cursor:pointer}
+button.go{background:var(--button);border-color:var(--button);color:#fff}
+button.text{border-color:transparent;padding-inline:6px;text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input[type=text],textarea,select{width:100%;min-height:44px;padding:9px 12px;border:1.5px solid var(--line);border-radius:3px;background:var(--page)}
+textarea{resize:vertical}
+label{font-weight:600;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.soft{color:var(--soft);font-size:15px}
+.grid{background-color:var(--map);color:#fff;background-image:linear-gradient(#ffffff1f 1px,transparent 1px),linear-gradient(90deg,#ffffff1f 1px,transparent 1px);background-size:24px 24px}
+
+#start{min-height:100%;display:grid;grid-template-rows:auto 1fr}
+#start header{padding:clamp(36px,9vw,110px) max(5vw,16px) clamp(28px,5vw,56px)}
+#start h1{font-size:clamp(36px,6vw,52px)}
+#start header p{max-width:50ch;margin-top:14px;font-size:19px}
+#start .body{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:clamp(24px,5vw,72px);padding:32px max(5vw,16px) 56px;max-width:1240px;width:100%}
+#start form,#start section{display:grid;gap:14px;align-content:start}
+#start li{border-top:1px solid var(--line);padding:8px 0;display:flex;justify-content:space-between;gap:10px;align-items:center}
+ul{list-style:none;margin:0;padding:0}
+
+#desk{height:100%;display:grid;grid-template-columns:290px minmax(0,1fr) 330px;grid-template-rows:auto minmax(0,1fr)}
+#desk>header{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:6px 16px;border-bottom:1px solid var(--line)}
+#desk>header h1{font-size:21px;flex:1;overflow-wrap:anywhere}
+#desk>div{overflow-y:auto;padding:18px 16px 40px}
+#tabs{display:none}
+#left button{color:inherit}
+#left details{border-bottom:1px solid #ffffff40;padding:4px 0}
+#left summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px;font-family:"Young Serif",serif;font-size:18px}
+#left summary::before{content:"▸";font-size:13px;width:12px}#left details[open]>summary::before{content:"▾"}
+.name::first-letter{text-transform:uppercase}
+#left summary .count{margin-left:auto;font:14px "Source Serif 4",serif;background:#fff;color:#123f6b;border-radius:9px;padding:0 8px}
+.part{display:flex;width:100%;text-align:left;align-items:center;gap:9px;border:0;min-height:36px;padding:4px 6px;line-height:1.25}
+.part:hover{background:#ffffff1f}
+.part::before{content:"";flex:none;width:13px;height:13px;border:1.5px solid #fff;border-radius:50%}
+.part.noted::before{background:#ffffff80}
+.part[aria-pressed=true]{background:#fff;color:#123f6b!important}
+.part[aria-pressed=true]::before{background:var(--button);border-color:var(--button)}
+#left .text{font-size:15px;min-height:36px;padding-block:2px}
+#left .soft{color:#ffffffd9}
+
+#middle>*{max-width:700px;margin-inline:auto}
+#spot{display:grid;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+#spot h2{font-size:clamp(24px,3vw,32px)}
+#spot h2 em{font-style:normal;color:var(--blue)}
+.pick{display:flex;flex-wrap:wrap;gap:6px}
+.pick button{min-height:38px;padding:4px 12px;border-color:var(--line);font-size:15px}
+.pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--page)}
+.hint{background:var(--side);padding:10px 14px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;font-size:16px}
+#sheet{padding:22px 0 8px;display:grid;gap:14px}
+#sheet h2{font-size:28px}
+#sheet p{overflow-wrap:anywhere}
+.s{cursor:pointer;border-bottom:2px solid transparent}
+.s.carried{border-color:var(--blue)}.s.you{border-color:var(--gold)}.s:hover{background:var(--side)}
+.key span{border-bottom:2px solid transparent;margin-right:12px}
+.q{border-top:1px solid var(--line);padding:14px 0;display:grid;gap:10px}
+.q b{font-size:18px;line-height:1.3}
+.q .pick button{text-align:left;line-height:1.3}
+.free{display:flex;gap:8px}.free input{flex:1}
+#steer{display:grid;gap:8px;padding:16px 0;border-top:1px solid var(--line)}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--side);padding:2px 4px 2px 12px;border-radius:3px;font-size:15px;overflow-wrap:anywhere}
+.chip button{border:0;min-height:32px;padding:0 9px}
+#status{min-height:26px;color:var(--blue)}#status.bad{color:var(--red)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;background:var(--side);padding:14px;margin:0}
+
+#right{background:var(--side);border-left:1px solid var(--line)}
+#right h2{font-size:18px;margin-bottom:4px}
+.near{border-top:1px solid var(--line);padding:10px 0;margin-top:10px}
+.near.out{opacity:.5}
+.near button{border:0;padding:0;min-height:32px;text-align:left}
+.near .title{font-family:"Young Serif",serif;font-size:17px}
+.near li{font-size:14px;line-height:1.4;color:var(--soft);overflow-wrap:anywhere;padding:2px 0}
+.near li b{color:var(--ink);font-weight:600}
+
+dialog{border:0;padding:0;width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--page);color:var(--ink);box-shadow:0 12px 60px #0007}
+dialog::backdrop{background:#0b1a2ba0}
+#box{padding:22px clamp(16px,4vw,30px) 28px;display:grid;gap:16px}
+#box h2{font-size:26px}#box h3{font-size:18px;margin-top:8px}
+#box .line{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px;align-items:center}
+#box .body{white-space:pre-wrap;overflow-wrap:anywhere}
+#error{color:var(--red)}
+@media(max-width:1080px){#desk{grid-template-columns:270px minmax(0,1fr)}#right{display:none}#desk[data-tab=right] #right{display:block;border:0}#desk[data-tab=right] #middle{display:none}#tabs{display:flex}#tabs [data-to=left]{display:none}}
+@media(max-width:720px){#desk{grid-template-columns:minmax(0,1fr)}#left,#middle{display:none}#desk[data-tab=left] #left,#desk[data-tab=middle] #middle{display:block}#desk>header{flex-wrap:wrap}#tabs{order:9;width:100%}#tabs button{flex:1}#tabs [data-to=left]{display:block}#box .line{grid-template-columns:minmax(0,1fr) auto}#box .line>:first-child{grid-column:1/-1}}
+#tabs button{min-height:38px;padding:4px 10px;border-color:var(--line);font-size:15px}
+#tabs button[aria-pressed=true]{border-color:currentColor;font-weight:600}
+</style>
+</head>
+<body>
+<div id="start" hidden>
+  <header class="grid"><h1>Terra Incognita</h1><p>Point at any spot in an imaginary world, and find out what is there. What you have already written around it shapes the answer.</p></header>
+  <div class="body">
+    <form id="create">
+      <h2>A new world</h2>
+      <div><label for="world-name">Name</label><input type="text" id="world-name" autocomplete="off"></div>
+      <div><label for="world-idea">What is it like? <span class="soft">You can leave this empty.</span></label><textarea id="world-idea" rows="4"></textarea></div>
+      <div class="row"><button class="go">Create it</button><button type="button" id="example">Open an example world</button></div>
+    </form>
+    <section><h2>Your worlds</h2><p class="soft" id="none">Looking for saved worlds…</p><ul id="worlds"></ul></section>
+  </div>
+</div>
+<div id="desk" data-tab="middle" hidden>
+  <header><h1 id="title"></h1><nav id="tabs" class="row"></nav><button class="text" id="home">Worlds</button></header>
+  <div id="left" class="grid"></div>
+  <div id="middle">
+    <section id="spot"></section>
+    <p id="status" role="status"></p>
+    <section id="sheet"></section>
+    <form id="steer">
+      <label for="instruction">Tell it what you want</label>
+      <div class="row" id="instructions"></div>
+      <textarea id="instruction" rows="2"></textarea>
+      <div class="row"><button id="tell">Instruct</button><button type="button" id="stop" hidden>Stop</button></div>
+    </form>
+    <details id="screen"><summary class="soft">See exactly what Claude was asked last</summary><pre id="asked"></pre></details>
+  </div>
+  <div id="right"></div>
+</div>
+<dialog id="dialog"><div id="box"></div></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import * as W from "../src/world.js";
+import { describe, gather, placings, relation, readChain } from "../src/relations.js";
+import * as D from "../src/drafting.js";
+import * as P from "../src/prompts.js";
+import { fromFile, toFile } from "../src/files.js";
+import { exampleWorld } from "../src/example.js";
+
+const w = exampleWorld();
+const space = W.dimension(w, "space"), time = W.dimension(w, "time");
+const near = (draft, world = w) => Object.fromEntries(gather(world, draft).map((g) => [g.note.title, g.relations.map(describe)]));
+const text = (from = "invented") => [[{ text: "One.", from }, { text: "Two.", from: "Vessen" }]];
+const q = (n) => ({ question: `Question ${n}?`, options: ["a", "b"] });
+
+test("exactly one relation holds between two partitions", () => {
+  assert.equal(relation(space, "Vessen", "Vessen").is, "same");
+  assert.equal(relation(space, "The world", "Old Town").is, "above");
+  assert.equal(relation(space, "Old Town", "Vessen").is, "below");
+  const r = relation(space, "Harbour quarter", "Old Town");
+  assert.equal(r.is, "apart");
+  assert.equal(r.shared, "Vessen");
+  assert.equal(readChain(r.steps), "Harbour quarter, a covered bridge to Salt market, a steep stair up to Old Town");
+});
+
+test("a chain reads the same from both ends, and larger partitions lend their links", () => {
+  assert.equal(readChain(relation(space, "Old Town", "Harbour quarter").steps), "Harbour quarter, a covered bridge to Salt market, a steep stair up to Old Town");
+  assert.equal(readChain(relation(time, "Salt Famine", "Now").steps), "Living memory, followed by Now");
+  assert.equal(readChain([{ from: "A", says: "sees", to: "B" }, { from: "C", says: "owns", to: "B" }]), "A, sees B; C, owns B");
+  assert.equal(relation(W.dimension(w, "tone"), "Grim", "Eerie").steps, null);
+});
+
+test("a new location sits inside, beside or at the chosen partition", () => {
+  const draft = D.newDraft("location", { space: ["Vessen"] });
+  assert.deepEqual(near(draft).Vessen, ["space: above (Vessen contains the new location)"]);
+  assert.deepEqual(near(draft)["Harbour quarter"], ["space: apart (Harbour quarter and the new location, no known link; both in Vessen)"]);
+  const beside = { ...D.newDraft("location", { space: ["Harbour quarter"] }), place: "beside" };
+  assert.deepEqual(near(beside)["Harbour quarter"], ["space: apart (the new location, next to Harbour quarter; both in Vessen)"]);
+  assert.deepEqual(placings(w, D.newDraft("location", { space: ["Old Town"] })), ["inside", "beside", "itself"]);
+  assert.deepEqual(placings(w, D.newDraft("location", { space: ["Old Town", "Salt market"] })), ["beside"]);
+  assert.deepEqual(placings(w, D.newDraft("person", { space: ["Old Town"] })), []);
+});
+
+test("notes are gathered when they are near in any dimension, and tell all their relations", () => {
+  const found = near(D.newDraft("person", { space: ["Old Town"], culture: ["Hill clans"] }));
+  assert.deepEqual(Object.keys(found).sort(), ["Harbour quarter", "Hill clans", "Salt Famine", "Tidefolk", "Vessen"]);
+  assert.equal(found["Harbour quarter"].length, 2);
+  assert.deepEqual(near(D.newDraft("person", { tone: ["Grim"] })), {});
+});
+
+test("a note survives the trip to a file and back", () => {
+  const note = { id: "x", title: 'The "salt": seller', type: "person", opens: {}, links: { space: ["Vessen", "A, B [c]"], "who owes: whom": ["Jan"] }, seededBy: ["Vessen", 'Say "hi", you'], ignored: ["What: now?", "Why"], body: "One.\n\n---\n# Two" };
+  assert.deepEqual(fromFile("x", toFile(note)), note);
+  for (const n of w.notes) assert.deepEqual(fromFile(n.id, toFile(n)), n);
+});
+
+test("asking: answers write the note, ignored questions are stored, three stay open", async () => {
+  const draft = D.newDraft("person", { space: ["Vessen"] });
+  const prompts = [];
+  const ask = (form) => async (prompt, check) => { prompts.push(prompt); assert.deepEqual(check(form), []); return form; };
+  await D.inquire(ask({ questions: [q(1), q(2), q(3)] }), w, draft);
+  await D.answer(ask({ title: "Jan", paragraphs: text("you"), pointless: [2], questions: [q(4), q(5)] }), w, draft, "Question 1?", "a");
+  assert.deepEqual(D.current(draft).questions.map((x) => x.question), ["Question 2?", "Question 4?", "Question 5?"]);
+  assert.match(prompts[1], /Question 1\? Answer: a/);
+  await D.ignore(ask({ questions: [q(6)] }), w, draft, "Question 4?");
+  assert.deepEqual(D.current(draft).ignored, ["Question 4?"]);
+  assert.equal(D.current(draft).title, "Jan");
+  assert.equal(D.current(draft).questions.length, 3);
+  await D.instruct(ask({ title: "Jan", paragraphs: text(), pointless: [], questions: [q(9)] }), w, draft, "Make him older");
+  assert.match(prompts[3], /Make him older/);
+  assert.match(prompts[3], /did not interest them\n- Question 4\?/);
+  assert.equal(D.current(draft).questions.length, 3);
+  draft.at = 1;
+  assert.equal(D.current(draft).title, "", "earlier versions stay");
+});
+
+test("a failed question to Claude changes nothing", async () => {
+  const draft = D.newDraft("person", {});
+  await assert.rejects(D.instruct(async () => { throw new Error("no"); }, w, draft, "Older"));
+  assert.equal(draft.versions.length, 1);
+  assert.deepEqual(D.current(draft).instructions, []);
+});
+
+test("keeping a location opens its partition and links it to its neighbour", () => {
+  const world = exampleWorld();
+  const draft = { ...D.newDraft("location", { space: ["Harbour quarter"], time: ["Now"], tone: [] }), place: "beside" };
+  D.change(draft, { title: "Rope walk", text: text(), ignored: ["Why?"] });
+  const note = D.keep(world, draft);
+  const d = W.dimension(world, "space");
+  assert.equal(W.partition(d, "Rope walk").in, "Vessen");
+  assert.deepEqual(d.links.at(-1), { from: "Rope walk", says: "next to", to: "Harbour quarter" });
+  assert.deepEqual([note.opens, note.links, note.ignored], [{ space: "Rope walk" }, { time: ["Now"] }, ["Why?"]]);
+  assert.ok(note.seededBy.includes("Harbour quarter"));
+  assert.throws(() => D.keep(world, draft), /already a note/);
+});
+
+test("describing a partition that exists adds none", () => {
+  const world = exampleWorld();
+  const draft = { ...D.newDraft("location", { space: ["Old Town"] }), place: "itself" };
+  D.change(draft, { title: "The old town", text: text() });
+  const before = W.dimension(world, "space").partitions.length;
+  assert.deepEqual(D.keep(world, draft).opens, { space: "Old Town" });
+  assert.equal(W.dimension(world, "space").partitions.length, before);
+});
+
+test("editing keeps the marks of sentences that are still there", () => {
+  const draft = D.newDraft("person", {});
+  D.change(draft, { title: "Jan", text: text() });
+  D.edit(draft, "Jan", "One. Mine. Two.\n\nMore.");
+  assert.deepEqual(D.current(draft).text, [[{ text: "One.", from: "invented" }, { text: "Mine.", from: "you" }, { text: "Two.", from: "Vessen" }], [{ text: "More.", from: "you" }]]);
+});
+
+test("renaming and removing keep the world whole", () => {
+  const world = exampleWorld(), d = W.dimension(world, "space");
+  W.renamePartition(world, d, "Vessen", "Vesse");
+  assert.equal(W.partition(d, "Old Town").in, "Vesse");
+  assert.equal(world.notes[0].opens.space, "Vesse");
+  assert.throws(() => W.removePartition(world, d, "Vesse"), /Delete that note first/);
+  assert.throws(() => W.movePartition(d, "Vesse", "Old Town"), /inside itself/);
+  W.renameDimension(world, "time", "ages");
+  assert.equal(W.type(world, "period").opens, "ages");
+  W.removeDimension(world, "culture");
+  assert.equal(W.type(world, "culture").opens, null);
+  assert.ok(world.notes.every((n) => !n.links.culture));
+});
+
+test("prompts are well formed", () => {
+  const draft = D.newDraft("location", { space: ["Vessen"], tone: ["Eerie"] });
+  const g = gather(w, draft);
+  const v = { ...D.current(draft), title: "X", text: text(), questions: [q(1), q(2)], answers: [{ question: "Q?", answer: "A" }], ignored: ["I?"], instructions: ["Do"] };
+  for (const p of [P.propose(w, draft, g, D.current(draft)), P.propose(w, draft, g, v), P.questions(w, draft, g, v, 1), P.rewrite(w, draft, g, v, 3)]) assert.doesNotMatch(p, /undefined|\[object/);
+  if (process.env.SHOW) console.log(P.propose(w, draft, g, D.current(draft)), "\n=======\n", P.rewrite(w, draft, g, v, 3));
+});
