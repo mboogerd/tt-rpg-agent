@@ -219,6 +219,8 @@ A change of mode is made explicit to the player, for example "Conflict: your tur
 
 Who acts next in a conflict is decided by a swappable rule, so that each table can choose its own. The default is a fixed rotation: everyone taking part acts in turn. An alternative is a spotlight, where a failure or a cost hands the turn to the opponents.
 
+Outside a conflict, scenes with several characters use a **turn picker**: after each turn, a small, quick decision says which actor goes next. It sees all backgrounds, secrets and the state of the world, but its only output is who is next, so it cannot give anything away. The chosen actor decides what to say or do from its own view (§9.3). Details are in [code-and-agents.md](code-and-agents.md), §7.
+
 ### 9.3 What each actor knows
 
 Every actor has its own state: what it knows and what it believes, which may be false (§4). An agent playing an actor sees only that state, never the full truth.
@@ -236,7 +238,7 @@ These are defaults for the first playable version.
 - **Leaving a conflict.** It ends at once when nobody can stop anyone any more. If they could but choose not to, for example after yielding, it ends after one calm round. If nothing changes for two rounds, the referee changes the situation or ends the conflict.
 - **Interrupting a skip.** A skip stops at the first event that comes due.
 - **Announcing the change.** The player is told about a new mode only once their character could notice it. Otherwise the message would give away a guard creeping up unseen.
-- **Outside a conflict.** The player leads. After each action, the actors who noticed it may react, but at most one does before the player acts again.
+- **Outside a conflict.** The player leads. The turn picker (§9.2) chooses only among actors who noticed what just happened, or gives the turn back to the player. A first version can do without the picker and allow at most one reaction before the player acts again.
 - **Several actions at once.** "I grab the key and run" is handled one action at a time. The rest is dropped when an action fails, reveals something new or changes the mode, and the player is asked again.
 
 **Knowledge**
