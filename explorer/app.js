@@ -59,6 +59,7 @@ async function start() {
 }
 
 async function listWorlds() {
+  tell("Looking for saved worlds…");
   try {
     const all = await store.list();
     const current = all.filter((w) => !isOld(w)), old = all.filter(isOld);
@@ -67,17 +68,27 @@ async function listWorlds() {
     const row = (w, open) => el("li", {},
       button(w.title, open, { className: "text" }), el("span", { className: "soft", textContent: `${w.count} ${w.count === 1 ? "note" : "notes"}` }),
       button("Delete", () => confirmBox(`Delete "${w.title}" and all its notes?`, "Delete the world", async () => { await store.remove(w.id); await listWorlds(); }), { className: "text" }));
-    $("worlds").replaceChildren(...current.map((w) => row(w, () => openWorld(w.id))));
+    $("worlds").replaceChildren(...current.map((w) => row(w, () => whileOpening(w.title, () => openWorld(w.id)))));
     $("older").hidden = !old.length;
-    $("old").replaceChildren(...old.map((w) => row(w, () => openOld(w.id, current))));
+    $("old").replaceChildren(...old.map((w) => row(w, () => whileOpening(w.title, () => openOld(w.id, current)))));
   } catch { $("none").hidden = false; $("none").textContent = "Your saved worlds could not be loaded. Reload the page to try again."; }
 }
 
-async function createWorld(w) {
+async function createWorld(w, at = `w${Date.now().toString(36)}`, before = [], progress) {
   store = await opening;
-  const at = `w${Date.now().toString(36)}`;
-  await store.save(at, w);
+  await store.save(at, w, new Map(before.map((n) => [n.id, n.file])), progress);
   await openWorld(at);
+}
+
+// Opening takes a moment, and can fail. Either way the list says so.
+const tell = (text) => { $("none").hidden = !text; $("none").textContent = text; };
+async function whileOpening(title, step) {
+  if ($("start").inert) return;
+  $("start").inert = true;
+  tell(`Opening "${title}"…`);
+  try { if ((await step()) === false) throw new Error("it is no longer there"); tell(""); }
+  catch (e) { tell(`"${title}" could not be opened (${e?.code || e?.message || "unknown reason"}). Nothing was lost. Try again in a moment.`); }
+  finally { $("start").inert = false; }
 }
 
 // A world from before the present model is converted into a new one. The old one stays until you delete it.
@@ -85,11 +96,13 @@ async function openOld(at, current) {
   const done = current.find((w) => w.from === at);
   if (done) return openWorld(done.id);
   const [old, files] = await store.old(at), own = ownDimensions(old);
-  const go = (asTypes) => createWorld({ ...convert(old, files, asTypes), from: at });
+  // The new version always gets the same id, so that a conversion that was cut short is finished by opening it again.
+  const next = `${at}-new`, [, before] = await store.old(next);
+  const go = (asTypes) => createWorld({ ...convert(old, files, asTypes), from: at }, next, before, (done, all) => tell(`Converting "${old.title}": ${done} of ${all} notes saved…`));
   if (!own.length) return go([]);
   const rows = tickList(own, (name) => [el("b", { textContent: name }), el("span", { className: "soft", textContent: old.dimensions.find((d) => d.name === name).partitions.map((p) => p.name).join(", ") })]);
   box(el("h2", { textContent: "Your own dimensions" }), el("p", { textContent: "Tick those whose parts are things in the world, which you could write about. The others become qualities: words that a note can have." }),
-    ...rows.map((c) => c.row), button("Convert this world", async () => { $("dialog").close(); await go(ticked(rows)); }, { className: "go" }));
+    ...rows.map((c) => c.row), button("Convert this world", async () => { $("dialog").close(); await whileOpening(old.title, () => go(ticked(rows))); }, { className: "go" }));
 }
 
 async function openWorld(at) {

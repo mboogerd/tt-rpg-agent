@@ -10,13 +10,23 @@ export async function openStore() {
   return db && uid ? worlds(onDb(db, `data/users/${uid}`)) : { ...worlds(onLocal()), local: true };
 }
 
+// The database refuses calls that come too fast after each other, and is sometimes briefly away. Both pass, so wait and try again.
+const PASSES = ["resource_exhausted", "unavailable"], WAITS = [500, 1000, 2000, 4000, 8000];
+export async function patiently(call, waits = WAITS) {
+  for (const wait of waits) try { return await call(); } catch (e) {
+    if (!PASSES.includes(e?.code)) throw e;
+    await new Promise((done) => setTimeout(done, wait));
+  }
+  return call();
+}
+
 function onDb(db, base) {
   const all = (path) => db.collection(path ? `${base}/${path}` : base);
   return {
-    get: async (path) => { const s = await db.doc(`${base}/${path}`).get(); return s.exists ? clean(s.data()) : null; },
-    set: (path, data) => db.doc(`${base}/${path}`).set(clean(data)),
-    del: (path) => db.doc(`${base}/${path}`).delete(),
-    list: async (path) => (await all(path).limit(1000).get()).docs.map((d) => ({ id: d.id, ...clean(d.data()) })),
+    get: async (path) => { const s = await patiently(() => db.doc(`${base}/${path}`).get()); return s.exists ? clean(s.data()) : null; },
+    set: (path, data) => patiently(() => db.doc(`${base}/${path}`).set(clean(data))),
+    del: (path) => patiently(() => db.doc(`${base}/${path}`).delete()),
+    list: async (path) => (await patiently(() => all(path).limit(1000).get())).docs.map((d) => ({ id: d.id, ...clean(d.data()) })),
   };
 }
 
@@ -46,10 +56,11 @@ function worlds(files) {
     // A world from before the present model, as it was saved.
     old: async (id) => [await files.get(id), await files.list(`${id}/notes`)],
     // Writes only the notes that differ from what was last saved.
-    async save(id, world, saved = new Map()) {
+    async save(id, world, saved = new Map(), progress = () => {}) {
       const { notes, ...rest } = world;
       const now = filesOf(world);
-      for (const [n, file] of now) if (saved.get(n) !== file) await files.set(`${id}/notes/${n}`, { file });
+      const changed = [...now].filter(([n, file]) => saved.get(n) !== file);
+      for (const [i, [n, file]] of changed.entries()) { progress(i, changed.length); await files.set(`${id}/notes/${n}`, { file }); }
       for (const n of saved.keys()) if (!now.has(n)) await files.del(`${id}/notes/${n}`);
       await files.set(id, { ...rest, count: notes.length, updated: Date.now() });
       return now;

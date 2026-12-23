@@ -57,5 +57,6 @@ Claude answers by filling in a form, offered as a tool (`src/claude.js`), so the
 - Keeping a note first asks Claude what it introduces, at most three things. If that fails, the note can be kept without it.
 - That same question looks for notes that may be the same. Merging puts both texts in one note, and only works for notes of the same dimension.
 - Deleting a note also deletes what others state about it, after a warning.
-- An older world is converted into a new one when you open it. The old one stays until you delete it.
+- An older world is converted into a new one when you open it. The old one stays until you delete it. A conversion that was cut short is finished by opening the old one again.
+- Saving waits and tries again when the database gets too many calls at once.
 - The draft is remembered in the browser. Only kept notes are saved with the world.

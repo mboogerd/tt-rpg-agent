@@ -7,6 +7,7 @@ import * as P from "../src/prompts.js";
 import { fromFiles, toFile } from "../src/files.js";
 import { asker } from "../src/claude.js";
 import { convert, ownDimensions } from "../src/convert.js";
+import { patiently } from "../src/store.js";
 import { exampleWorld } from "../src/example.js";
 
 const w = exampleWorld();
@@ -338,6 +339,12 @@ test("other titles are suggested from the same details, and a new one goes into 
   D.entitle(draft, found[1]);
   assert.deepEqual([D.current(draft).title, D.current(draft).text[0][0].text, D.current(draft).text[0][0].from], ["Old $& Bo", "Old $& Bo fears Jan (older).", "you"]);
   assert.equal(draft.versions.length, 3);
+});
+
+test("saving waits when the database is asked too much, and gives up on anything else", async () => {
+  let left = 2;
+  assert.equal(await patiently(async () => { if (left--) throw { code: "resource_exhausted" }; return "saved"; }, [1, 1, 1]), "saved");
+  await assert.rejects(patiently(async () => { throw { code: "invalid_argument" }; }, [1, 1]), { code: "invalid_argument" });
 });
 
 // ---- Worlds from before ----
