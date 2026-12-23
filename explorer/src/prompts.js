@@ -32,7 +32,7 @@ function place(w, draft, { dimension: d, at, opens }) {
   return `something new, ${how}${around.length ? `, in ${around.join(", in ")}` : ""}`;
 }
 
-const STYLE = `Write plainly and concretely: particular people, things and habits, not moods and generalities. Leave room for play, so prefer something unresolved over something finished. Use the language of the notes and instructions.`;
+const STYLE = `Write plainly and concretely: particular people, things and habits, not moods and generalities. Leave room for play, so prefer something unresolved over something finished. Whoever reads this note knows the notes around it, so do not repeat what they say, such as what the world is like, unless it means something particular here. Use the language of the notes and instructions.`;
 
 // ---- The forms ----
 
@@ -101,7 +101,7 @@ export const rewrite = (w, draft, gathered, v, open) => ({ form: object({ ...NOT
 
 ## Your task
 The person builds this note by answering questions and giving instructions. Do three things.
-1. Update the note. It says only what they chose or instructed and what the notes around it already establish. Invent nothing else, unless an instruction asks you to; what is not settled stays out. Keep sentences that still hold.
+1. Update the note. It says only what they chose or instructed and what the notes around it already establish. Invent nothing else, unless an instruction asks you to; what is not settled stays out. Keep sentences that still hold. Write it as one coherent note, not as a list of answers.
 2. Look at every open question again, in the light of where the note is now heading. Drop it if it has become pointless, is already settled, or asks nearly the same as another. If you keep it, replace each option that is incompatible with what was chosen, or has become uninteresting, by one that grows out of the note as it is now. Leave options that still fit as they are.
 3. Think of new questions, so that ${open} are open again: ${open - v.questions.length} new, plus one for each one you dropped. Build on everything chosen so far.
 ${QUESTIONS}
