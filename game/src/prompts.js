@@ -229,6 +229,38 @@ ${JSON_ONLY} Shape:
 }`;
 }
 
+// ---- Turn picker: who is next, and nothing else ----
+
+export function pickerPrompt(w, input, told, candidates) {
+  return `You decide who gets the next turn in a tabletop role-playing game. You see everything, secrets included, but you say only who is next. That character then decides for themselves what to say or do.
+
+# The truth
+${refereeView(w)}
+
+# The last exchanges
+${story(w, 3) || "(none)"}
+
+# The player just said
+${quote(input)}
+
+# What has happened since, in order
+${told.map((t) => `- ${t}`).join("\n") || "- nothing yet"}
+
+# Who could be next
+${j(candidates)}
+Or "player": the moment rests, and the player can act.
+
+# How to choose
+- Who has the strongest reason to respond right now: spoken to, touched by it, provoked, hiding something that came close, or about to do what they meant to do?
+- Someone who was asked something usually answers first.
+- Characters may respond to each other, and not only to the player, when they have something at stake in it.
+- Choose "player" when someone waits for the player's answer, when what follows is up to the player, or when nobody has a real reason. A silence can be the best answer.
+- Do not give everyone a turn just because they are there. But someone who has done nothing for several exchanges and meant to do something should get to do it.
+
+${JSON_ONLY} Shape:
+{"next": "<one of: ${[...candidates.map((c) => c.id), "player"].join(", ")}>"}`;
+}
+
 // ---- A character, who knows only their own view ----
 
 export function characterPrompt(w, id, sees, since = 0) {

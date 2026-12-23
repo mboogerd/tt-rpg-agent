@@ -10,6 +10,7 @@
 //   before   where the player's character was, and how healthy, when the exchange began
 //   agents   json(role, prompt) gives a filled-in form, text(role, prompt, onText) gives prose
 //   hooks    onStep(name), onRoll(dice), onText(text), chooseDeath() -> id of a death module
+//            picker: true switches on the turn picker, an experiment with step 6
 import * as W from "./world.js";
 import * as P from "./prompts.js";
 import * as R from "./rules.js";
@@ -17,6 +18,7 @@ import { ask, checkRuling, arr } from "./forms.js";
 import { checkEnding } from "./death.js";
 
 const KEEPER_EVERY = 5;
+const TURNS_WITH_PICKER = 3;
 
 export async function play(agents, world, input, hooks = {}) {
   const x = begin(agents, world, input, hooks);
@@ -28,8 +30,11 @@ export async function play(agents, world, input, hooks = {}) {
   const witnesses = change(x, ruling, result);
   await invent(x);
   const timePassed = passTime(x);
-  const actor = ruling.kind === "cannot" ? null : pick(x, witnesses, timePassed);
-  if (actor) await act(x, actor);
+  let actor = ruling.kind === "cannot" ? null : await pick(x, witnesses, timePassed);
+  for (let turns = 1; actor; turns++) {
+    const acted = await act(x, actor, witnesses);
+    actor = acted && anotherTurn(x, turns) ? await pick(x, witnesses, timePassed) : null;
+  }
   checkEnding(x);
   return tell(x);
   // Step 9, remember, runs on its own while the player reads.
@@ -130,11 +135,11 @@ function passTime(x) {
   return passed;
 }
 
-// ---- 6. Pick: at most one character responds before the player does again ----
+// ---- 6. Pick: who responds before the player does again ----
 
-// Someone who noticed and has a reason to, or else someone nearby who has been quiet for too long.
+// By rule: someone who noticed and has a reason to, or else someone nearby who has been quiet for too long.
 // Nearby is in the same place, or just beyond a way out of it.
-function pick(x, witnesses, timePassed) {
+async function pick(x, witnesses, timePassed) {
   const { w } = x, at = W.pc(w).at;
   const quiet = (p) => w.beat + 1 - (p.lastActed || 0);
   const near = W.people(w).filter((p) => p.at === at || W.wayTo(w, at, p.at)).sort((a, b) => quiet(b) - quiet(a));
@@ -149,20 +154,40 @@ function pick(x, witnesses, timePassed) {
     actor = near.find(holds);
     if (actor) { why = reason; break; }
   }
-  if (near.length) x.log.push({ role: "Pick", form: {
+
+  // The experiment: an agent chooses. Not in a conflict, which has its own turn order, nor when the player asked for someone.
+  const byAgent = x.hooks.picker && w.mode !== "conflict" && !actor?.overdue;
+  if (byAgent) {
+    const candidates = near.filter((p) => witnesses.has(p.id) || reasons.some(([, holds]) => holds(p)));
+    actor = await askPicker(x, candidates.map((p) => ({ id: p.id, name: p.name, noticed: witnesses.get(p.id)?.sees, meant_to: p.intends || undefined, exchanges_since_they_acted: p.lastActed ? quiet(p) : undefined })));
+    why = candidates.length ? "chosen by the turn picker" : "nobody noticed anything";
+  }
+
+  if (near.length) x.log.push({ role: byAgent ? "Pick: turn picker" : "Pick", form: {
     picked: actor?.name || "nobody", why,
     nearby: near.map((p) => ({ name: p.name, noticed: witnesses.get(p.id)?.sees || "nothing", last_acted: p.lastActed ? `${quiet(p)} exchanges ago` : "never" })),
   } });
   return actor && { id: actor.id, sees: witnesses.get(actor.id)?.sees || "Nothing new.", since: actor.lastActed ? quiet(actor) : 0 };
 }
 
+// The turn picker sees everything, and says only who is next.
+async function askPicker(x, candidates) {
+  if (!candidates.length) return null;
+  const allowed = [...candidates.map((c) => c.id), "player"];
+  const { form, problems } = await ask(x.agents, "picker", P.pickerPrompt(x.w, x.input, x.told, candidates), (f) => (allowed.includes(f.next) ? [] : [`"next" must be one of ${allowed.join(", ")}`]));
+  return problems.length ? null : x.w.entities[form.next] || null;
+}
+
+// By rule one character responds. With the turn picker the talk can go on, until someone attacks or the player has waited long enough.
+const anotherTurn = (x, turns) => x.hooks.picker && x.w.mode !== "conflict" && turns < TURNS_WITH_PICKER;
+
 // ---- 7. Act: the character decides, from their own view only ----
 
-async function act(x, { id, sees, since }) {
+async function act(x, { id, sees, since }, witnesses) {
   const { w, told } = x, p = w.entities[id], limits = { actor: id };
   x.hooks.onStep?.("character");
   const { form } = await ask(x.agents, "character", P.characterPrompt(w, id, sees, since), (f) => W.applyEffects(W.clone(w), f.effects, limits));
-  if (!form) return;
+  if (!form) return false;
   x.log.push({ role: `Act: ${p.name}`, form });
 
   const playerAt = W.pc(w).at, from = p.at;
@@ -179,6 +204,20 @@ async function act(x, { id, sees, since }) {
     w.mode = "conflict";
     told.push(`${p.name} attacks: ${w.threat.how}. Stop just before it lands, so that the player can respond.`);
   }
+  if (x.hooks.picker) overheard(x, witnesses, p, from, form);
+  return true;
+}
+
+// Those in the same place notice what the character did, so that they can respond to it in turn.
+function overheard(x, witnesses, p, from, form) {
+  witnesses.delete(p.id);
+  const sees = [form.does, form.says && `says: "${form.says}"`].filter(Boolean).join(" ");
+  if (!sees || p.conditions.includes("unseen")) return;
+  W.people(x.w).filter((o) => o.id !== p.id && [from, p.at].includes(o.at)).forEach((o) => {
+    const before = witnesses.get(o.id);
+    witnesses.set(o.id, { ...before, sees: [before?.sees, `${p.name}: ${sees}`].filter(Boolean).join("\nThen ") });
+    W.learn(x.w, o.id, `Saw ${p.name}: ${sees}`);
+  });
 }
 
 // ---- 8. Tell: only after everything is settled ----

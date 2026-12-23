@@ -28,10 +28,11 @@ const trouble = (e) => TROUBLE[e?.code] || (e?.code ? "The connection to Claude 
 
 // ---- Claude ----
 
+const QUICK = ["remember", "picker"]; // small questions, for a small model
 let ctl = null, turn = null; // the call under way, and the player's exchange it may belong to
 const agents = {
   // Quick answers matter at the table, so agents think briefly. Growing a world may take longer.
-  options: (role) => ({ cache: false, signal: ctl?.signal, ...(role === "remember" ? { modelTier: "quick" } : { effort: role === "setup" ? "medium" : "low" }) }),
+  options: (role) => ({ cache: false, signal: ctl?.signal, ...(QUICK.includes(role) ? { modelTier: "quick" } : { effort: role === "setup" ? "medium" : "low" }) }),
   async json(role, prompt) { return timed(role, async () => (await sample()).json(prompt, this.options(role))); },
   async text(role, prompt, onText) {
     return timed(role, async (first) => (await (await sample())(prompt, { ...this.options(role), onText: ({ text }) => { first(); onText?.(text); } })).text);
@@ -303,7 +304,7 @@ $("say").onsubmit = (e) => {
   if (!text || busy) return;
   $("log").querySelectorAll(".card").forEach((c) => c.remove());
   $("input").value = ""; mem.set("input", ""); grow();
-  exchange(text, (hooks) => G.play(agents, world, text, hooks));
+  exchange(text, (hooks) => G.play(agents, world, text, { ...hooks, picker }));
 };
 $("stop").onclick = () => { turn?.abort(); ctl?.abort(); };
 const grow = () => { const t = $("input"); t.style.height = "auto"; t.style.height = `${t.scrollHeight + 3}px`; };
@@ -332,6 +333,11 @@ $("screen").onclick = () => {
   $("screen").textContent = screen ? "Close the screen" : "Look behind the screen";
   if (!busy) showGame();
 };
+// An experiment, off unless the player switches it on: an agent decides who responds, instead of a rule.
+let picker = mem.get("picker") === "on";
+const showPicker = () => { $("picker").textContent = `Turn picker (experiment): ${picker ? "on" : "off"}`; $("picker").setAttribute("aria-pressed", picker); };
+$("picker").onclick = () => { picker = !picker; mem.set("picker", picker ? "on" : "off"); showPicker(); };
+showPicker();
 $("home").onclick = () => !busy && home();
 $("toggle").onclick = () => { const on = $("game").classList.toggle("side"); $("toggle").textContent = on ? "Story" : "Map"; $("toggle").setAttribute("aria-expanded", on); if (!on) bottom(); };
 

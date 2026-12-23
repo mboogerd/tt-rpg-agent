@@ -250,3 +250,46 @@ test("behind the screen: which plans moved, who was picked and why, and what was
   assert.equal(n, beat.n);
   assert.deepEqual(log[0].form.learned, ["Jan is awake"]);
 });
+
+// Jan and the captain are both in the cell.
+async function company() {
+  const w = await world();
+  w.entities.captain = { ...W.clone(w.entities.jan), id: "captain", name: "Captain", brief: "SECRET-CAPTAIN" };
+  return w;
+}
+const asked = () => ({ kind: "just_happens", result: result("You ask.", [], [{ who: "jan", sees: "a question", reacts: true }, { who: "captain", sees: "a question", reacts: false }]) });
+
+test("with the turn picker characters can respond to each other, for three turns at most", async () => {
+  const w = await company();
+  const a = fake({ referee: [asked()], picker: [{ next: "jan" }, { next: "captain" }, { next: "jan" }], character: [{ says: "No.", thinks: "PRIVATE" }, { says: "What is so funny?" }, { says: "Nothing." }], narrator: ["n"] });
+  const { world: after, beat } = await play(a, w, "I ask", { picker: true });
+  assert.deepEqual(a.seen.map((s) => s.role), ["referee", "picker", "character", "picker", "character", "picker", "character", "narrator"]);
+  assert.match(a.seen[1].prompt, /SECRET-CAPTAIN/, "the picker sees everything");
+  assert.match(a.seen[4].prompt, /a question\nThen Jan: says: "No\."/);
+  assert.doesNotMatch(a.seen[4].prompt, /PRIVATE|SECRET-BRIEF/, "a character still sees only their own view");
+  assert.doesNotMatch(a.seen[6].prompt.split("What you perceive right now")[1], /a question/, "only what is new since their last turn");
+  assert.match(a.seen.at(-1).prompt, /"No\."[^]*"What is so funny\?"[^]*"Nothing\."/);
+  assert.ok(after.knows.captain.some((k) => k.text.includes("No.")));
+  assert.equal(beat.forms.filter((f) => f.role === "Pick: turn picker").length, 3);
+});
+
+test("the turn picker can give the turn to the player, and cannot pick someone who noticed nothing", async () => {
+  const quiet = fake({ referee: [asked()], picker: [{ next: "player" }], narrator: ["n"] });
+  await play(quiet, await company(), "I ask", { picker: true });
+  assert.deepEqual(quiet.seen.map((s) => s.role), ["referee", "picker", "narrator"]);
+
+  const one = asked(); one.result.noticed.pop();
+  const wrong = fake({ referee: [one], picker: [{ next: "captain" }, { next: "captain" }], narrator: ["n"] });
+  await play(wrong, await company(), "I ask", { picker: true });
+  assert.deepEqual(wrong.seen.map((s) => s.role), ["referee", "picker", "picker", "narrator"]);
+});
+
+test("an attack ends the turns, and in a conflict the rule decides", async () => {
+  const a = fake({ referee: [asked()], picker: [{ next: "jan" }], character: [{ attack: { how: "swings", level: "light" } }], narrator: ["n"] });
+  const { world: after } = await play(a, await company(), "I ask", { picker: true });
+  assert.equal(after.threat.by, "jan");
+  assert.equal(a.seen.length, 4);
+  const b = fake({ referee: [asked()], character: [{ says: "Stop!" }], narrator: ["n"] });
+  await play(b, { ...(await company()), mode: "conflict" }, "I ask", { picker: true });
+  assert.deepEqual(b.seen.map((s) => s.role), ["referee", "character", "narrator"]);
+});

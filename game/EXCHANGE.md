@@ -9,12 +9,23 @@ The player says something, the world responds, and the player hears what happene
 | **3. Change** | Code | Changes the world as ruled. Refuses what is not possible, such as walking through a locked door. | The whole truth |
 | **4. Invent** | Inventor | Only when the character enters a place for the first time: decides what and who is there. | The laws, facts and secrets, the people, and the plans of others |
 | **5. Pass time** | Code | If time went by, moves the plans of others, and notes any sign of them that reaches the character. | The plans |
-| **6. Pick** | Code | Picks at most one character to respond. | Who is near, who noticed, and who has been quiet for long |
+| **6. Pick** | Code, by a fixed rule | Picks at most one character to respond. | Who is near, who noticed, and who has been quiet for long |
 | **7. Act** | That character | Decides what they say and do. Code changes the world accordingly. | Only what they know, believe and perceive |
 | **8. Tell** | Narrator | Tells the player what happened, and adds nothing that matters. | Only what the player's character can perceive or knows |
 | **9. Remember** | Record keeper | Records what the telling added, while the player reads. Every five exchanges the story keeper also updates the summary, promises and plans. | The text just told, and what is known. The story keeper sees the whole truth |
 
 Steps 1 and 8 always ask Claude, and steps 4 and 7 only when needed. So the player usually waits for two to four answers. A form that cannot be carried out goes back once, which adds one.
+
+## Experiment: the turn picker
+
+A switch on the page, off by default. It replaces only step 6: a small, quick agent picks who is next, in place of the rule.
+
+- It sees the whole truth, secrets included, and says only who is next. The character decides the rest.
+- It chooses among those who noticed something or were quiet for too long, or gives the turn to the player.
+- After a character acts, the others in the same place have noticed it, and the picker chooses again. After three turns at most, the player is next.
+- In a conflict the rule still applies. So it does when the player said that someone should have acted by now.
+
+It asks Claude once more for every pick, so the player waits longer.
 
 ## What always holds
 
