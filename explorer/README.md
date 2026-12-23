@@ -10,7 +10,7 @@ Start with `src/drafting.js`. It is the pipeline: gather the notes around the sp
 
 | File in `src/` | What it holds |
 |---|---|
-| `drafting.js` | Propose, inquisitive, instruct, edit and keep, and what a kept note introduces |
+| `drafting.js` | Propose, inquisitive, instruct, suggest titles, edit and keep, and what a kept note introduces |
 | `relations.js` | How a note relates to the spot of a draft, and which notes are gathered |
 | `prompts.js` | What Claude is told |
 | `world.js` | Dimensions, partitions, links, types and notes, and what may change |

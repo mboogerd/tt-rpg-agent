@@ -68,6 +68,25 @@ export async function instruct(ask, w, draft, instruction) {
 }
 const instructed = (v, instruction) => (instruction ? { ...v, instructions: [...v.instructions, instruction] } : v);
 
+// Suggests other titles for the note as it is now, from the same details as the note itself.
+export async function titles(ask, w, draft, before = []) {
+  const v = current(draft), others = w.notes.filter((n) => n.id !== draft.of).map((n) => n.title);
+  const usable = (f) => list(f.titles).filter(filled).map((t) => t.trim())
+    .filter((t, i, all) => !meant([...others, ...before, v.title, ...all.slice(0, i)], t));
+  const form = await ask(P.titles(w, draft, gathered(w, draft), v, before), (f) => (usable(f).length ? [] : ["there is no title in it that is new and not taken by another note"]));
+  return usable(form);
+}
+
+// Where the text uses the old title as a name, the new one takes its place.
+export const renamed = (text, old, title) => {
+  const letter = "[\\p{L}\\p{N}]", literal = old.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return old ? text.replace(new RegExp(`(?<!${letter})${literal}(?!${letter})`, "gu"), () => title) : text;
+};
+export function entitle(draft, title) {
+  const v = current(draft);
+  change(draft, { title, text: v.text.map((p) => p.map((s) => ({ ...s, text: renamed(s.text, v.title, title) }))) });
+}
+
 // Updates the note from the answers, looks at the open questions again, and brings them back to three.
 async function rewrite(ask, w, draft, v) {
   const check = (f) => [...checkNote(f), ...checkQuestions(f, v, OPEN - reviewed(f, v).length)];

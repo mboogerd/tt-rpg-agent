@@ -47,6 +47,7 @@ const NOTE = {
     from: text('Where this comes from: the exact title of a note around it if it carries something over from that note, "you" if the person chose or instructed it, and "invented" otherwise'),
   })), "The text of the note: a list of paragraphs, each a list of sentences"),
 };
+const TITLES = { titles: list({ type: "string" }, "The titles, the best one first") };
 const NEW_QUESTIONS = { questions: list(object({ question: text("One short question"), options: list({ type: "string" }, "Two to four options") }), "The new questions") };
 const OPEN_QUESTIONS = { open_questions: list(object({
   number: { type: "integer" },
@@ -124,3 +125,9 @@ ${whole.body}${block("Its dimensions, with their partitions so far", lines(w.dim
 ## Your task
 Suggest the first partitions, so that there is somewhere to start: 4 to 8 in all. Begin with what the description names or clearly implies, such as its places, groups, peoples and periods. Then add only what it calls for. Leave a dimension alone if the description says nothing about it. Link partitions where the way they are connected matters. Give names only, because the notes about them come later.
 Use the language of the description.` });
+
+export const titles = (w, draft, gathered, v, before) => ({ form: object(TITLES), prompt: `${setting(w, draft, gathered, v)}${block("Titles that did not convince them", lines([v.title, ...before].filter(Boolean), String))}${block("Titles of other notes, which are taken", lines(w.notes.filter((n) => n.id !== draft.of), (n) => n.title))}
+
+## Your task
+Suggest 5 other titles for the note as it is now. A title is the name of what the note is about, as people in this world would say it: a person's own name, what a place is called, what an event is remembered as. Keep each one short, make them differ in kind, and let them sound as if they belong beside the names around it. Do not change the note itself.
+Use the language of the note.` });

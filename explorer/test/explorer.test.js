@@ -346,3 +346,18 @@ test("the first places and groups come from what the world is like", async () =>
   assert.deepEqual(d.links, [{ from: "Mirror Ring", says: "above", to: "Cell" }]);
   assert.equal(W.partition(W.dimension(w, "membership"), "Wardens").in, null);
 });
+
+test("other titles are suggested from the same details, and a new one goes into the text", async () => {
+  const w = osk(), draft = D.newDraft("person", { time: ["Now"] });
+  W.addNote(w, { title: "Ann", type: "person", body: "B." });
+  D.change(draft, { title: "Jan (old)", text: [[{ text: "Jan (old) fears Jan (older).", from: "you" }]] });
+  const found = await D.titles(async ({ prompt }, check) => {
+    assert.match(prompt, /dry well[^]*Jan \(old\) fears[^]*did not convince them\n- Jan \(old\)\n- Piet\n[^]*taken\n- The world\n- Ann/);
+    assert.equal(check({ titles: ["ann", "Jan (old)", "Piet"] }).length, 1);
+    return { titles: ["Ann", " Kees ", "kees", "Piet", "Old $& Bo"] };
+  }, w, draft, ["Piet"]);
+  assert.deepEqual(found, ["Kees", "Old $& Bo"]);
+  D.entitle(draft, found[1]);
+  assert.deepEqual([D.current(draft).title, D.current(draft).text[0][0].text, D.current(draft).text[0][0].from], ["Old $& Bo", "Old $& Bo fears Jan (older).", "you"]);
+  assert.equal(draft.versions.length, 3);
+});

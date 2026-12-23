@@ -28,6 +28,7 @@ let store, id = null, world = null, saved = new Map();
 let draft = null, busy = null, message = "", bad = false, asked = "";
 let editing = false, source = "";       // the draft is being edited by hand; where the last clicked sentence came from
 let kept = null;                        // the id of the note you just kept
+let titles = [];                        // suggested titles for the draft
 const picked = new Map();               // answers on their way to Claude, by question
 const typed = {};                       // free answers that are not sent yet
 const open = new Set(["space", "time"]); // unfolded dimensions
@@ -80,7 +81,7 @@ async function openWorld(at) {
   id = at; world = w; saved = filesOf(w);
   try { localStorage.setItem("explorer-world", at); } catch { /* it then opens on the list */ }
   draft = fitting(memory.load()) || firstDraft();
-  kept = null; picked.clear();
+  kept = null; titles = []; picked.clear();
   message = ""; asked = "";
   $("start").hidden = true; $("desk").hidden = false;
   render();
@@ -108,7 +109,7 @@ async function work(text, step) {
   if (busy) return false;
   busy = new AbortController();
   const mine = busy;
-  asked = "";
+  asked = ""; titles = [];
   say(text); render();
   let done = false;
   try {
@@ -230,7 +231,9 @@ function renderSheet() {
       button("›", () => go(1), { ariaLabel: "Later version", disabled: !!busy || draft.at === draft.versions.length - 1 })));
     if (v.text.length) {
       const kinds = { you: "you", invented: "" };
-      parts.push(el("h2", { textContent: v.title }),
+      parts.push(el("div", { className: "row" }, el("h2", { textContent: v.title }), button("Suggest titles", suggestTitles, { id: "titles", className: "text", disabled: !!busy })),
+        titles.length > 0 && el("div", { className: "pick", role: "group", ariaLabel: "Suggested titles" }, ...titles.map((t) =>
+          button(t, () => { if (t !== v.title) D.entitle(draft, t); changed(); }, { disabled: !!busy, aria: { pressed: t === v.title } }))),
         ...v.text.map((p) => el("p", {}, ...p.flatMap((s) => [el("span", { className: `s ${kinds[s.from] ?? "carried"}`, textContent: s.text, onclick: () => { source = s.from === "you" ? "Chosen by you." : s.from === "invented" ? "Invented." : `Carried over from ${s.from}.`; render(); } }), " "]))),
         el("p", { className: "soft key" }, ...(source ? [source] : [el("span", { className: "s carried", textContent: "Carried over" }), el("span", { className: "s you", textContent: "Chosen by you" }), "The rest is invented. Click a sentence to see where it came from."])));
     } else parts.push(el("p", { className: "soft", textContent: "The note appears here once you answer a question." }));
@@ -245,7 +248,14 @@ function renderSheet() {
   fill($("sheet"), ...parts);
 }
 
-function go(step) { draft.at += step; source = ""; changed(); }
+async function suggestTitles() {
+  const before = titles;
+  let found;
+  if (await work("Thinking of titles…", async (ask, w, target) => { found = await D.titles(ask, w, target, before); })) titles = found; else titles = before;
+  render();
+}
+
+function go(step) { draft.at += step; source = ""; titles = []; changed(); }
 
 function fresh() {
   draft = D.newDraft(draft.type, structuredClone(draft.selection));
@@ -254,7 +264,7 @@ function fresh() {
 }
 function clearDraft() {
   for (const k of Object.keys(typed)) delete typed[k];
-  $("instruction").value = ""; editing = false; source = ""; asked = "";
+  $("instruction").value = ""; editing = false; source = ""; asked = ""; titles = [];
 }
 
 function editForm(v) {
@@ -421,6 +431,17 @@ function showNote({ id: at }) {
   const file = toFile(note);
   const body = el("textarea", { id: "note-body", rows: 8, value: note.body, ariaLabel: "Text" });
   const title = el("input", { type: "text", id: "note-title", value: note.title, ariaLabel: "Title" });
+  const suggested = el("div", { className: "pick", role: "group", ariaLabel: "Suggested titles" });
+  let before = [];
+  const suggest = button("Suggest titles", async () => {
+    suggest.disabled = true; suggest.textContent = "Thinking of titles…"; $("error").textContent = "";
+    try {
+      const now = D.further({ ...note, body: body.value });
+      before = [...before, ...await D.titles(asker(), world, now, before)];
+      suggested.replaceChildren(...before.map((t) => button(t, () => { body.value = D.renamed(body.value, title.value, t); title.value = t; })));
+    } catch (e) { if (suggest.isConnected) $("error").textContent = trouble(e); }
+    suggest.disabled = false; suggest.textContent = "Suggest titles";
+  }, { className: "text", disabled: !!busy });
   const free = world.dimensions.filter((d) => !note.opens[d.name]);
   const where = el("select", { id: "note-link", ariaLabel: "Link to" }, el("option", { value: "", textContent: "Link it to…" }), ...free.map((d) => el("optgroup", { label: d.name }, ...d.partitions.filter((p) => !note.links[d.name]?.includes(p.name)).map((p) => el("option", { value: JSON.stringify([d.name, p.name]), textContent: p.name })))));
   where.onchange = () => where.value && again((n) => W.linkNote(n, ...JSON.parse(where.value)));
@@ -428,7 +449,7 @@ function showNote({ id: at }) {
   const whom = el("select", { id: "connect-to", ariaLabel: "Connect with" }, ...options(world.notes.filter((n) => n !== note).map((n) => n.title).sort()));
   const copied = el("span", { className: "soft" });
   box(el("p", { className: "soft", textContent: `${note.sketch ? "A sketch of" : ""} ${note.sketch ? a(note.type) : a(note.type).replace(/^a/, "A")}${Object.entries(note.opens).map(([d, p]) => `, describing ${p} in ${d}`).join("")}` }),
-    title, body,
+    title, el("div", { className: "row" }, suggest), suggested, body,
     button(note.sketch ? "Write it out" : "Draft it further", () => takeUp(note), { className: note.sketch ? "go" : "", disabled: !!busy }),
     button("Save changes", () => again((n, w) => { W.retitle(w, n, title.value); n.body = body.value.trim(); }), { className: note.sketch ? "" : "go" }),
     el("h3", { textContent: "Connected to" }),
