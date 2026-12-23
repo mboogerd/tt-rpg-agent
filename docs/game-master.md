@@ -230,7 +230,7 @@ The process can be carried out by several agents. [Code or agent](code-and-agent
 | Understand, tell | Narrator |
 | Recall, remember | Software, with an agent that turns words into facts |
 | Find who answers, check | Referee |
-| Work out what follows | Referee, plus one agent for each character involved |
+| Work out what follows | Referee, a turn picker that says only [who goes next](code-and-agents.md#7-who-goes-next-the-turn-picker), and one agent for each character |
 | Invent | A separate inventor, so that ideas are proposed by one agent and judged by another *(new, proposed)* |
 | Slower loops, promises, reading the players | A story keeper that works between exchanges *(new, proposed)* |
 

@@ -54,7 +54,7 @@ These counter several weaknesses in the process §9 without asking a model to be
 | *Settling by rule* | Sets the inputs, such as difficulty, with reasons | Rolls, calculates, applies the rule's effects | A and B |
 | *Settling by judgment* | Decides what would plausibly follow | Stores the judgment as a ruling | C |
 | *Invention* | Proposes several ideas, and another agent picks one | Checks for hard contradictions, and records the result with its source | C |
-| **4. Work out what follows** | Says which effects occur, and what each character does | Finds who could notice, applies effects, moves countdowns, finds which plans are due | B and C |
+| **4. Work out what follows** | Says which effects occur, picks who goes next (§7), and plays that character | Finds who could notice, applies effects, moves countdowns, finds which plans are due | B and C |
 | **5. Check** | Judges tone, plausibility and whether a player's decision was taken away | Checks hard rules: one place at a time, possession, locked doors, turn order | A and C |
 | **6. Tell** | Writes the narration | Supplies only what may be told, and can compare the text with the settled result | D, checked by B |
 | **7. Remember** | Finds new facts and promises in the text, with a quote for each | Stores them, and compares them with what is known | B |
@@ -84,7 +84,30 @@ Some things look tempting to formalise, but lose what makes them valuable:
 - **Tension, humour and pace.** Code can signal "the last three scenes were all fights". Whether that is a problem is a judgment.
 - **What a player means.** The form records the conclusion, never replaces the reading.
 
-## 7. Moving the line during play
+## 7. Who goes next: the turn picker
+
+A lively conversation between several characters needs someone to decide who responds. A fixed order feels stiff, and letting every character react is slow and noisy. After each turn, a **turn picker** therefore decides which actor goes next, given what is happening. It is a small, quick decision (way B), so it can run every turn.
+
+**Agreed** (Merlijn, 23 December 2026):
+
+- **It sees everything:** the backgrounds of all actors involved, including their secrets, and the current state of the world.
+- **It says only one thing:** which actor goes next. It writes no text and passes on no reasons, so it has no way to tell a secret.
+- **The actor decides the rest.** Once it has the turn, a character's agent chooses what to say or do, from its own view only (§3).
+
+**Proposed:**
+
+- **It may pick nobody.** Then the moment rests, and the player can act. An empty silence after a painful remark can be the best answer.
+- **It may pick the player's character.** That means the game master stops and waits for the player. It never means speaking for them.
+- **Code draws up the candidates:** the actors who are present and noticed what just happened. The picker sees more than they do, so without this limit a character could respond to something they missed.
+- **A picked character may stay silent** or do something small. The turn then goes back to the picker.
+- **Players are not left waiting.** After a few turns by other characters in a row, for example three, the game master returns to the player. The player can also interrupt at any time.
+- **A hidden character stays hidden.** If the picker gives a turn to someone the player has not noticed, the player hears only what their character can perceive.
+
+The picker works in free play. In a conflict, the table's turn order applies (core §9.2). It replaces the rule in the turn loop that at most one actor reacts before the player acts again (core §9.4, still in [PR 5](https://github.com/mboogerd/tt-rpg-agent/pull/5)). A first version can keep that simpler rule and add the picker once scenes have several characters.
+
+> **Example.** Ash tells Jan and the captain, "One of you promised me a way out." Only Jan did, and the captain does not know. The picker sees this and gives the turn to Jan. Jan's agent decides to laugh it off, too loudly. The picker then chooses the captain, who heard the laugh but knows nothing of the promise: *"What is so funny, Jan?"*
+
+## 8. Moving the line during play
 
 The division is not fixed in advance. Things start as prose and become formal when play keeps relying on them, which is the ossification ladder of the core (§7.4) applied to the game master's own decisions:
 
@@ -101,14 +124,14 @@ It moves back to the left when players keep running into exceptions. A rule with
 
 A **rule system** speeds this up: its procedures arrive ready to be made formal. An agent reads the rule text and proposes a program, with tests taken from the book's own examples. Recognising *when* the rule applies stays with the agent.
 
-## 8. Where it can go wrong
+## 9. Where it can go wrong
 
 - **From words to forms.** This is the weakest point. If "I lean on the door" becomes "break the door", everything after it is correct and still wrong. Therefore each form keeps the player's words, unclear cases get a question, and every fact is recorded no more precisely than it was said (core §7.2).
 - **Too formal too early.** Players feel it when only listed actions work. Every form therefore has an "other" option, in words. Frequent use of it shows what is missing.
 - **False certainty.** A stored judgment looks as solid as a fact. Each record therefore says where it comes from: said in play, decided by rule, judged or invented.
 - **Too many calls.** Seven steps with agents would be slow. Simple exchanges need fewer: a question about a visible object can go straight from recall to telling. Code can choose the short route when no form reports a change, a roll or a hidden fact.
 
-## 9. The example again
+## 10. The example again
 
 The letter to Ash's daughter, from the process §11:
 
@@ -125,7 +148,7 @@ The letter to Ash's daughter, from the process §11:
 
 Seven small, checkable handovers surround two moments of real judgment: that Jan would refuse, and that he would stay.
 
-## 10. A first version
+## 11. A first version
 
 Formal from the start, because everything else rests on it:
 
@@ -148,11 +171,11 @@ Matching one expected answer turned out to be the wrong measure, because most of
 So the agent's evaluation can generally be taken as it is. Two small improvements remain worthwhile:
 
 1. **Make "other" the safe choice**, with the player's words, when an action does not clearly fit a listed word.
-2. **Leave room for more than one thing that matters.** In the letter example of §9, no agent named the law about written names, because the form had room for one answer. That is not wrong, but it misses what makes this world special.
+2. **Leave room for more than one thing that matters.** In the letter example of §10, no agent named the law about written names, because the form had room for one answer. That is not wrong, but it misses what makes this world special.
 
 The test is small: one scene, and one author for the situations, the expected answers and the rereading.
 
-## 11. Open questions
+## 12. Open questions
 
 - How often may the game master ask what a player means before it becomes annoying?
 - Which few checks are worth a second agent, given the time they cost?
