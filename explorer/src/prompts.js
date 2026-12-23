@@ -45,11 +45,16 @@ const NOTE = {
   })), "The text of the note: a list of paragraphs, each a list of sentences"),
 };
 const NEW_QUESTIONS = { questions: list(object({ question: text("One short question"), options: list({ type: "string" }, "Two to four options") }), "The new questions") };
-const POINTLESS = { pointless: list({ type: "integer" }, "The numbers of open questions that no longer make sense. Often empty") };
+const OPEN_QUESTIONS = { open_questions: list(object({
+  number: { type: "integer" },
+  keep: { type: "boolean", description: "false if the question has become pointless" },
+  options: list({ type: "string" }, "The two to four options it should have now: repeat those that still fit, replace the others"),
+}), "Every question that is still open, looked at again") };
 
 // ---- The questions to Claude ----
 
-const QUESTIONS = `Good questions ask first about what would change the note most: what its type should settle, and where the notes around it disagree. Each question is about one thing, in one short sentence. Its two to four options are short, specific, and differ in kind, not in degree. No option says "other" or "none", because the person can always answer freely.`;
+const QUESTIONS = `Good questions ask first about what would change the note most: what its type should settle, and where the notes around it disagree. Each question is about one thing, in one short sentence. Its two to four options are short, specific, and differ in kind, not in degree. No option says "other" or "none", because the person can always answer freely.
+A new question is about a clearly different matter than every question that is open, answered or ignored. The same question in other words is not new.`;
 
 export const propose = (w, draft, gathered, v) => ({ form: object(NOTE), prompt: `${setting(w, draft, gathered, v)}
 
@@ -66,11 +71,12 @@ The person builds this note by answering questions. Think of ${count} new ${coun
 ${QUESTIONS}
 Use the language of the notes and instructions.` });
 
-export const rewrite = (w, draft, gathered, v, open) => ({ form: object({ ...NOTE, ...POINTLESS, ...NEW_QUESTIONS }), prompt: `${setting(w, draft, gathered, v)}${block("Questions still open", v.questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n"))}
+export const rewrite = (w, draft, gathered, v, open) => ({ form: object({ ...NOTE, ...OPEN_QUESTIONS, ...NEW_QUESTIONS }), prompt: `${setting(w, draft, gathered, v)}${block("Questions still open", v.questions.map((q, i) => `${i + 1}. ${q.question} Options: ${q.options.join(" / ")}`).join("\n"))}
 
 ## Your task
-The person builds this note by answering questions and giving instructions. Do two things.
+The person builds this note by answering questions and giving instructions. Do three things.
 1. Update the note. It says only what they chose or instructed and what the notes around it already establish. Invent nothing else, unless an instruction asks you to; what is not settled stays out. Keep sentences that still hold.
-2. Decide which open questions have become pointless or no longer fit the instructions, and list their numbers. Then think of new questions, so that ${open} are open again: ${open - v.questions.length} new, plus one for each pointless one. Build on everything chosen so far.
+2. Look at every open question again, in the light of where the note is now heading. Drop it if it has become pointless, is already settled, or asks nearly the same as another. If you keep it, replace each option that is incompatible with what was chosen, or has become uninteresting, by one that grows out of the note as it is now. Leave options that still fit as they are.
+3. Think of new questions, so that ${open} are open again: ${open - v.questions.length} new, plus one for each one you dropped. Build on everything chosen so far.
 ${QUESTIONS}
 ${STYLE}` });

@@ -58,18 +58,17 @@ export async function instruct(ask, w, draft, instruction) {
 }
 const instructed = (v, instruction) => (instruction ? { ...v, instructions: [...v.instructions, instruction] } : v);
 
-// Updates the note from the answers, and brings the open questions back to three.
+// Updates the note from the answers, looks at the open questions again, and brings them back to three.
 async function rewrite(ask, w, draft, v) {
-  const form = await ask(P.rewrite(w, draft, gathered(w, draft), v, OPEN), (f) => [...checkNote(f), ...checkQuestions(f, 1)]);
-  const pointless = list(form.pointless).map(Number);
-  const kept = v.questions.filter((_, i) => !pointless.includes(i + 1));
-  change(draft, { ...v, ...note(form), questions: [...kept, ...newQuestions(form)].slice(0, OPEN) });
+  const check = (f) => [...checkNote(f), ...checkQuestions(f, v, OPEN - reviewed(f, v).length)];
+  const form = await ask(P.rewrite(w, draft, gathered(w, draft), v, OPEN), check);
+  change(draft, { ...v, ...note(form), questions: [...reviewed(form, v), ...newQuestions(form, v)].slice(0, OPEN) });
 }
 
 async function moreQuestions(ask, w, draft, v) {
   const missing = OPEN - v.questions.length;
-  const form = await ask(P.questions(w, draft, gathered(w, draft), v, missing), (f) => checkQuestions(f, missing));
-  return newQuestions(form).slice(0, missing);
+  const form = await ask(P.questions(w, draft, gathered(w, draft), v, missing), (f) => checkQuestions(f, v, missing));
+  return newQuestions(form, v).slice(0, missing);
 }
 
 // ---- Checking what Claude filled in ----
@@ -83,10 +82,34 @@ const paragraphs = (f) => list(f.paragraphs)
     .map((s) => ({ text: s.text.trim(), from: filled(s.from) ? s.from : "invented" })))
   .filter((p) => p.length);
 const note = (f) => ({ title: f.title.trim(), text: paragraphs(f) });
-const newQuestions = (f) => list(f.questions).filter((q) => filled(q?.question)).map((q) => ({ question: q.question, options: list(q.options).filter(filled) }));
+
+// The open questions that stay, with the options that fit the note as it is now.
+const reviewed = (f, v) => v.questions.flatMap((q, i) => {
+  const now = list(f.open_questions).find((x) => Number(x?.number) === i + 1);
+  if (now?.keep === false) return [];
+  const options = list(now?.options).filter(filled);
+  return [{ ...q, options: options.length > 1 ? options : q.options }];
+});
+
+// The new questions, without those that were asked before in nearly the same words.
+function newQuestions(f, v) {
+  const asked = [...v.questions, ...v.answers].map((q) => q.question).concat(v.ignored);
+  const fresh = [];
+  for (const q of list(f.questions)) {
+    if (!filled(q?.question) || asked.some((old) => alike(old, q.question))) continue;
+    asked.push(q.question);
+    fresh.push({ question: q.question, options: list(q.options).filter(filled) });
+  }
+  return fresh;
+}
+function alike(a, b) {
+  const [x, y] = [a, b].map((s) => new Set(s.toLowerCase().match(/[\p{L}\p{N}]+/gu)));
+  const shared = [...x].filter((word) => y.has(word)).length;
+  return shared / (x.size + y.size - shared) > 0.8;
+}
 
 const checkNote = (f) => [...(filled(f.title) ? [] : ["the title is missing"]), ...(paragraphs(f).length ? [] : ["the paragraphs are missing"])];
-const checkQuestions = (f, least) => (newQuestions(f).length >= least ? [] : [`there must be at least ${least} new ${least === 1 ? "question" : "questions"}`]);
+const checkQuestions = (f, v, least) => (newQuestions(f, v).length >= least ? [] : [`there must be at least ${least} new ${least === 1 ? "question" : "questions"}, clearly different from every question that is open, answered or ignored`]);
 
 // ---- Editing and keeping ----
 

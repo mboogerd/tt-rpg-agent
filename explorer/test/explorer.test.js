@@ -13,6 +13,7 @@ const space = W.dimension(w, "space"), time = W.dimension(w, "time");
 const near = (draft, world = w) => Object.fromEntries(gather(world, draft).map((g) => [g.note.title, g.relations.map(describe)]));
 const text = (from = "invented") => [[{ text: "One.", from }, { text: "Two.", from: "Vessen" }]];
 const q = (n) => ({ question: `Question ${n}?`, options: ["a", "b"] });
+const review = (...keep) => keep.map((k, i) => ({ number: i + 1, keep: k, options: [] }));
 
 test("exactly one relation holds between two partitions", () => {
   assert.equal(relation(space, "Vessen", "Vessen").is, "same");
@@ -60,14 +61,14 @@ test("asking: answers write the note, ignored questions are stored, three stay o
   const prompts = [];
   const ask = (form) => async ({ prompt }, check) => { prompts.push(prompt); assert.deepEqual(check(form), []); return form; };
   await D.inquire(ask({ questions: [q(1), q(2), q(3)] }), w, draft);
-  await D.answer(ask({ title: "Jan", paragraphs: text("you"), pointless: [2], questions: [q(4), q(5)] }), w, draft, "Question 1?", "a");
+  await D.answer(ask({ title: "Jan", paragraphs: text("you"), open_questions: review(true, false), questions: [q(4), q(5)] }), w, draft, "Question 1?", "a");
   assert.deepEqual(D.current(draft).questions.map((x) => x.question), ["Question 2?", "Question 4?", "Question 5?"]);
   assert.match(prompts[1], /Question 1\? Answer: a/);
   await D.ignore(ask({ questions: [q(6)] }), w, draft, "Question 4?");
   assert.deepEqual(D.current(draft).ignored, ["Question 4?"]);
   assert.equal(D.current(draft).title, "Jan");
   assert.equal(D.current(draft).questions.length, 3);
-  await D.instruct(ask({ title: "Jan", paragraphs: text(), pointless: [], questions: [q(9)] }), w, draft, "Make him older");
+  await D.instruct(ask({ title: "Jan", paragraphs: text(), open_questions: [], questions: [q(9)] }), w, draft, "Make him older");
   assert.match(prompts[3], /Make him older/);
   assert.match(prompts[3], /did not interest them\n- Question 4\?/);
   assert.equal(D.current(draft).questions.length, 3);
@@ -177,4 +178,22 @@ test("stopping reaches Claude", async () => {
   globalThis.claude = { use: async () => sample };
   setTimeout(() => stop.abort(), 5);
   await assert.rejects(D.propose(asker(stop.signal), w, D.newDraft("person", {})), { code: "cancelled" });
+});
+
+test("a question is not asked twice, and open questions get options that fit", async () => {
+  const draft = D.newDraft("person", {});
+  const ruin = "What does this person want most from the Ruin?";
+  const open = [{ question: "Who depends on them?", options: ["A son", "A priest"] }, { question: ruin, options: ["Gold", "Silence"] }];
+  D.change(draft, { questions: [{ question: "Are they alive?", options: ["Yes", "No"] }, ...open] });
+  const form = { ...good, open_questions: [{ number: 1, keep: true, options: ["A ghost", "A priest"] }, { number: 2, keep: true, options: [] }] };
+  fakeClaude([
+    { ...form, questions: [{ question: "What does this person want from the Ruin?", options: ["x", "y"] }] },
+    { ...form, questions: [{ question: "are they alive", options: ["x", "y"] }] },
+    { ...form, questions: [{ question: "What does this person fear most in the Ruin?", options: ["x", "y"] }] },
+  ]);
+  const seen = [];
+  await D.answer(asker(null, (what) => seen.push(what)), w, draft, "Are they alive?", "No");
+  assert.equal(seen.filter((x) => x === "Sent back").length, 2);
+  assert.deepEqual(D.current(draft).questions.map((x) => [x.question, x.options[0]]),
+    [["Who depends on them?", "A ghost"], [ruin, "Gold"], ["What does this person fear most in the Ruin?", "x"]]);
 });
